@@ -43,3 +43,31 @@ jobs:
         run: cmake --build build-gui --parallel
       - name: Run core tests
         run: ctest --test-dir build-gui --output-on-failure
+
+  build-desktop-windows:
+    name: Build and package Windows desktop app
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Install Qt 6 Widgets
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          cache: true
+      - name: Configure Windows desktop application
+        run: cmake -S . -B build-gui -DCMAKE_BUILD_TYPE=Release -DMYCHESS_BUILD_GUI=ON -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+      - name: Build Windows desktop application
+        run: cmake --build build-gui --config Release --parallel
+      - name: Deploy Qt runtime libraries
+        run: '& "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime "build-gui\Release\MyChess.exe"'
+      - name: Upload playable Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyChess-Windows-x64
+          path: build-gui/Release/
+          if-no-files-found: error
+          retention-days: 30
