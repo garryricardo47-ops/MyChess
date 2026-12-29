@@ -56,6 +56,8 @@ void ChessBoardWidget::resetGame() {
     position_ = Position::startingPosition();
     selectedSquare_ = 64;
     selectedMoves_ = MoveList{};
+    arrows_.clear();
+    drawingArrow_ = false;
     moveHistory_.clear();
     latestExplanation_ = QStringLiteral(
         "New game started. Develop your pieces, control the center, and keep your king safe.");
@@ -243,6 +245,10 @@ void ChessBoardWidget::mousePressEvent(QMouseEvent* event) {
         return;
     }
 
+    if (!arrows_.isEmpty()) {
+        arrows_.clear();
+        update();
+    }
     const Square clicked = squareAt(event->position());
     if (clicked >= 64) {
         selectedSquare_ = 64;
