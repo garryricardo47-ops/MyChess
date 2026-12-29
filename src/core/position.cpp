@@ -1,4 +1,5 @@
 #include "core/position.h"
+#include <sstream>
 namespace mychess {
 void Position::put(Color c, PieceType p, Square s) noexcept {
  const auto ci=static_cast<std::size_t>(c), pi=static_cast<std::size_t>(p); const Bitboard b=squareBit(s); pieces_[ci][pi]|=b; occupancy_[ci]|=b;
@@ -13,5 +14,10 @@ Bitboard Position::occupied() const noexcept { return occupancy_[0]|occupancy_[1
 char Position::pieceAt(Square s) const noexcept {
  if(s>=64)return '.'; constexpr char symbols[2][6]={{'P','N','B','R','Q','K'},{'p','n','b','r','q','k'}}; const Bitboard b=squareBit(s);
  for(std::size_t c=0;c<2;++c)for(std::size_t p=0;p<6;++p)if((pieces_[c][p]&b)!=0)return symbols[c][p]; return '.';
+}
+std::string Position::toAscii() const {
+ std::ostringstream out;
+ for(int rank=7;rank>=0;--rank) { out<<(rank+1)<<"  "; for(int file=0;file<8;++file) out<<pieceAt(makeSquare(file,rank))<<' '; out<<'\n'; }
+ out<<"\n   a b c d e f g h\n"; return out.str();
 }
 } // namespace mychess

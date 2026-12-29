@@ -1,6 +1,7 @@
 #pragma once
 #include "core/bitboard.h"
 #include <array>
+#include <string>
 namespace mychess {
 class Position {
 public:
@@ -9,6 +10,7 @@ public:
  [[nodiscard]] Bitboard occupancy(Color color) const noexcept;
  [[nodiscard]] Bitboard occupied() const noexcept;
  [[nodiscard]] char pieceAt(Square square) const noexcept;
+ [[nodiscard]] std::string toAscii() const;
  [[nodiscard]] Color sideToMove() const noexcept { return sideToMove_; }
  [[nodiscard]] std::uint8_t castlingRights() const noexcept { return castlingRights_; }
  [[nodiscard]] Square enPassantSquare() const noexcept { return enPassantSquare_; }
