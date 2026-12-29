@@ -86,7 +86,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     });
 
     auto* hint = new QLabel(
-        QStringLiteral("Select a piece to see its legal moves. Click a highlighted square to move."),
+        QStringLiteral("Left-click to move. Right-drag to draw an arrow; Shift, Ctrl, or Alt changes its color. Left-click clears arrows."),
         panel);
     hint->setWordWrap(true);
     hint->setStyleSheet(QStringLiteral("color: #9da5b2; font-size: 11px;"));
