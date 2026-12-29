@@ -11,22 +11,35 @@ permissions:
 
 jobs:
   build-and-test:
-    name: Build and test (${{ matrix.os }})
+    name: Build and test
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
       - name: Configure CMake
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-
       - name: Build
         run: cmake --build build --config Release --parallel
-
       - name: Run tests
         run: ctest --test-dir build -C Release --output-on-failure
+
+  build-desktop-gui:
+    name: Build Qt desktop GUI (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install Qt 6 Widgets
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes qt6-base-dev
+      - name: Configure desktop application
+        run: cmake -S . -B build-gui -DCMAKE_BUILD_TYPE=Release -DMYCHESS_BUILD_GUI=ON
+      - name: Build desktop application and engine
+        run: cmake --build build-gui --parallel
+      - name: Run core tests
+        run: ctest --test-dir build-gui --output-on-failure

@@ -5,68 +5,71 @@
 The project has two deliberately separate parts:
 
 - **Chess core and engine** — board representation, move generation, position evaluation, search, and the Universal Chess Interface (UCI).
-- **Desktop GUI** — a custom chessboard, piece graphics, game controls, move history, and engine analysis.
+- **Desktop GUI** — a custom chessboard, vector-drawn piece artwork, game controls, move history, and engine analysis.
 
-The GUI will communicate with the engine through UCI. This keeps the engine usable independently of the desktop application.
+The GUI currently uses Qt 6 Widgets and the shared chess core. The first desktop milestone is a local two-player board; engine-process/UCI integration and computer play are later milestones.
 
-## Project status
+## Current status
 
-**Current milestone: v0.1 — project foundation**
+Implemented:
+- C++20 chess core using bitboards.
+- Legal move generation, check detection, castling, en passant, and promotion.
+- Starting-position perft tests through depth 3.
+- Qt 6 desktop GUI (optional at configure time).
+- Custom-drawn vector-style chess pieces; no external artwork or font dependency.
+- Click-to-select, legal-move highlights, click-to-move, move history, check/checkmate/stalemate status, and new game.
 
-The repository currently contains:
-- A C++20 CMake build.
-- A small board model with the standard starting position.
-- A console executable that prints the board.
-- A first automated test.
-- Cross-platform CI for Windows and Linux.
-
-Chess rules, legal move generation, search, UCI, and the Qt desktop interface are planned milestones, not yet implemented.
+Not yet implemented:
+- Engine opponent and UCI process communication.
+- Drag-and-drop, move animations, undo, clocks, and configurable themes.
+- Promotion selection dialog (the initial GUI promotes to a queen automatically).
 
 ## Requirements
 
 - CMake 3.20 or newer.
 - A C++20 compiler: GCC 10+, Clang 12+, or MSVC 19.29+.
 - Git.
+- **Qt 6 Widgets** to build the desktop GUI. Without Qt 6, CMake still builds the engine and tests.
 
-## Build
+## Build on Windows (PowerShell)
 
-From the repository root:
+Install Qt 6 with the Qt Online Installer, including Qt 6 Widgets and a kit matching your compiler (for example, MSVC 2022 64-bit). Then configure CMake with the Qt installation's CMake package path:
 
-```powershell
-cmake -S . -B build
-cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
-```
+    cmake -S . -B build -DCMAKE_PREFIX_PATH="C:\Qt\6.x.x\msvc2022_64"
+    cmake --build build --config Release --parallel
+    ctest --test-dir build -C Release --output-on-failure
 
-Run the executable on Windows with a multi-configuration generator:
+Run the desktop application:
 
-```powershell
-.\build\Release\MyChessEngine.exe
-```
+    .\build\Release\MyChess.exe
 
-With a single-configuration generator:
+If Qt is not installed, omit CMAKE_PREFIX_PATH; CMake reports that the GUI is skipped and still builds MyChessEngine and the tests.
 
-```powershell
-.\build\MyChessEngine.exe
-```
+## Build on Linux
 
-On Linux or macOS:
+Install the Qt 6 development package for your distribution, then:
 
-```bash
-./build/MyChessEngine
-```
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --parallel
+    ctest --test-dir build --output-on-failure
+
+Run ./build/MyChess when Qt 6 Widgets is available.
+
+## Engine-only commands
+
+    .\build\Release\MyChessEngine.exe --perft 3
+
+The expected starting-position result at depth 3 is Nodes: 8902.
 
 ## Repository layout
 
-```text
-assets/       GUI artwork and asset licensing notes
-docs/         Architecture and development documentation
-src/
-  core/       Shared chess position and board logic
-  engine/     Search engine and UCI executable
-  gui/        Desktop application (planned)
-tests/        Automated tests
-```
+    assets/       Asset notes
+    docs/         Architecture and development documentation
+    src/
+      core/       Shared chess position and board logic
+      engine/     Search engine and UCI executable
+      gui/        Qt desktop application and custom board rendering
+    tests/        Automated tests
 
 ## Development principles
 
@@ -79,18 +82,15 @@ tests/        Automated tests
 ## Roadmap
 
 - [x] C++20 / CMake project foundation
-- [x] Initial board representation and starting position
-- [x] Basic automated test and CI
-- [ ] Bitboard representation
-- [ ] Complete legal move generation
-- [ ] Perft validation
-- [ ] Position evaluation
-- [ ] Search: negamax, alpha-beta, iterative deepening
-- [ ] Transposition table and move ordering
-- [ ] UCI protocol
-- [ ] Qt 6 desktop GUI
-- [ ] Licensed chess-piece artwork and board themes
+- [x] Bitboard position representation
+- [x] Legal move generation and initial perft validation
+- [x] First Qt 6 desktop board and custom vector piece artwork
+- [ ] FEN parsing and broader perft validation
+- [ ] Make/unmake move support
+- [ ] Position evaluation and search
+- [ ] UCI protocol and engine opponent
+- [ ] Drag-and-drop, animations, undo, clocks, and promotion dialog
 
 ## License
 
-MyChess is distributed under the MIT License. See [LICENSE](LICENSE).
+MyChess is distributed under the MIT License. See LICENSE.
