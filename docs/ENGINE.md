@@ -1,35 +1,38 @@
 # Engine Development Plan
 
-This document describes intended milestones. It does not claim that planned features already exist.
+MyChess is an independent C++20 engine. Stockfish is a study reference and competitive benchmark, not a runtime dependency.
 
-## Board and position
+## Performance principles
+- Keep hot-path state compact and allocation-free.
+- Prefer bitboards and precomputed attacks for move generation.
+- Use make/unmake with compact undo state instead of copying whole positions in search.
+- Benchmark nodes per second and fixed-position search results in Release builds.
+- Require perft and regression tests before accepting move-generation optimizations.
+- Keep portable baseline builds; architecture-specific tuning must be optional and measured.
 
-- Move from the initial simple board model to 64-bit bitboards.
-- Represent side to move, castling rights, en-passant square, and move counters.
-- Support FEN input and output.
-- Use compact, explicit move encoding.
+## Implemented foundation
+- 64-bit bitboard type with compile-time knight, king, and pawn attack tables.
+- Bit operations for directional shifts, population count, and least-significant-bit iteration.
+- Position storage with twelve piece bitboards and cached per-color occupancy.
+- Release optimization flags and optional link-time optimization.
 
-## Move generation
+## Roadmap
+### Position and rules
+- FEN parsing and serialization.
+- Compact move encoding and reversible make/unmake state.
+- Sliding-piece attacks, initially with a clear reference implementation and then optimized lookup tables.
+- Complete legal move generation, including checks, pins, castling, en passant, and promotions.
+- Perft suite and known-position regression tests.
 
-Implement pseudo-legal generation followed by legality filtering, or a proven direct legal-generation approach. Cover pawn pushes and captures, knight/bishop/rook/queen/king moves, check and pins, castling, en passant, and promotions.
+### Search and evaluation
+1. Negamax with alpha-beta pruning.
+2. Iterative deepening and principal-variation search.
+3. Move ordering, quiescence search, and aspiration windows.
+4. Zobrist hashing and a cache-friendly transposition table.
+5. Time management, node limits, and reproducible benchmarks.
+6. Evaluation improvements, then assess NNUE after a reliable search engine exists.
 
-Use perft and targeted regression positions to validate the implementation.
-
-## Search
-
-Planned progression:
-1. Negamax / minimax baseline
-2. Alpha-beta pruning
-3. Iterative deepening
-4. Move ordering
-5. Quiescence search
-6. Transposition table with Zobrist hashing
-7. Time and node limits
-
-## Evaluation
-
-Start with transparent handcrafted evaluation: material, piece-square terms, mobility, pawn structure, and king safety. Consider NNUE only after a reliable search engine exists.
-
-## UCI
-
-Implement the UCI protocol as a separate engine interface. The GUI will send commands such as `uci`, `isready`, `position`, and `go`, and the engine will return `bestmove` and search information.
+### Protocol and application
+- UCI protocol with robust command handling.
+- Qt 6 desktop GUI communicating with the engine over UCI.
+- Automated matches against fixed engine versions and time controls.
