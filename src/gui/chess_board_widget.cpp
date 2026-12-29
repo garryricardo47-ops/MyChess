@@ -230,11 +230,8 @@ void ChessBoardWidget::mousePressEvent(QMouseEvent* event) {
         arrowPreview_ = arrowStart_;
         drawingArrow_ = arrowStart_ < 64;
         if (drawingArrow_) {
-            const Qt::KeyboardModifiers mods = event->modifiers();
-            arrowColor_ = mods.testFlag(Qt::ShiftModifier) ? QColor("#e34b4b")
-                : mods.testFlag(Qt::ControlModifier) ? QColor("#438bd5")
-                : mods.testFlag(Qt::AltModifier) ? QColor("#e5b93f")
-                : QColor("#28a745");
+            arrowColor_ = event->modifiers().testFlag(Qt::ShiftModifier)
+                ? QColor("#f0c419") : QColor("#28a745");
         }
         event->accept();
         update();
