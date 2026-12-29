@@ -4,6 +4,7 @@
 
 #include <QPointF>
 #include <QRectF>
+#include <QString>
 #include <QStringList>
 #include <QWidget>
 
@@ -21,7 +22,8 @@ public:
     void resetGame();
 
     using GameChangedCallback =
-        std::function<void(const QStringList& moves, const QString& status)>;
+        std::function<void(const QStringList& moves, const QString& status,
+                           const QString& explanation)>;
     void setGameChangedCallback(GameChangedCallback callback);
 
 protected:
@@ -33,6 +35,8 @@ private:
     Square selectedSquare_{64};
     MoveList selectedMoves_{};
     QStringList moveHistory_{};
+    QString latestExplanation_{QStringLiteral(
+        "Welcome to MyChess. Select a piece to explore its legal moves.")};
     GameChangedCallback gameChangedCallback_{};
 
     [[nodiscard]] QRectF boardRect() const noexcept;
@@ -41,6 +45,8 @@ private:
     void selectSquare(Square square);
     void playSelectedMove(Square destination);
     void notifyGameChanged();
+    [[nodiscard]] QString explainMove(const Move& move, char movingPiece,
+                                      char capturedPiece, bool givesCheck) const;
     void drawPiece(QPainter& painter, const QRectF& square, char piece) const;
 };
 

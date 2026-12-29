@@ -1,5 +1,6 @@
 #include "gui/chess_board_widget.h"
 
+#include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -7,6 +8,7 @@
 #include <QSizePolicy>
 
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 
 namespace mychess::gui {
@@ -19,9 +21,20 @@ bool isWhitePiece(char piece) noexcept {
 }
 
 QString squareName(Square square) {
-    const QChar file(static_cast<char>('a' + fileOf(square)));
-    const QChar rank(static_cast<char>('1' + rankOf(square)));
-    return QString(file) + rank;
+    return QString(QChar(static_cast<char>('a' + fileOf(square)))) +
+           QString::number(rankOf(square) + 1);
+}
+
+QString pieceName(char piece) {
+    switch (static_cast<char>(piece >= 'a' && piece <= 'z' ? piece - 'a' + 'A' : piece)) {
+    case 'P': return QStringLiteral("pawn");
+    case 'N': return QStringLiteral("knight");
+    case 'B': return QStringLiteral("bishop");
+    case 'R': return QStringLiteral("rook");
+    case 'Q': return QStringLiteral("queen");
+    case 'K': return QStringLiteral("king");
+    default: return QStringLiteral("piece");
+    }
 }
 
 } // namespace
@@ -42,6 +55,8 @@ void ChessBoardWidget::resetGame() {
     selectedSquare_ = 64;
     selectedMoves_ = MoveList{};
     moveHistory_.clear();
+    latestExplanation_ = QStringLiteral(
+        "New game started. Develop your pieces, control the center, and keep your king safe.");
     update();
     notifyGameChanged();
 }
@@ -101,9 +116,66 @@ void ChessBoardWidget::selectSquare(Square square) {
                     selectedMoves_.push(move);
                 }
             }
+            if (!selectedMoves_.empty()) {
+                latestExplanation_ = QStringLiteral(
+                    "This %1 has %2 legal destination(s). The highlighted squares show where it can move.")
+                    .arg(pieceName(piece))
+                    .arg(selectedMoves_.size());
+                notifyGameChanged();
+            }
         }
     }
     update();
+}
+
+QString ChessBoardWidget::explainMove(const Move& move, char movingPiece,
+                                      char capturedPiece, bool givesCheck) const {
+    const QString name = pieceName(movingPiece);
+    const QString from = squareName(move.from);
+    const QString to = squareName(move.to);
+    QString explanation;
+
+    if ((movingPiece == 'K' || movingPiece == 'k') &&
+        std::abs(static_cast<int>(fileOf(move.to)) - static_cast<int>(fileOf(move.from))) == 2) {
+        explanation = QStringLiteral(
+            "Castling moves the king toward safety and brings the rook into the game.");
+    } else if (move.isPromotion) {
+        explanation = QStringLiteral(
+            "Promotion: the pawn reaches the last rank and becomes a queen, gaining major attacking power.");
+    } else if (capturedPiece != '.') {
+        explanation = QStringLiteral(
+            "The %1 captures the %2 on %3. You win material and remove an opposing piece.")
+            .arg(name, pieceName(capturedPiece), to);
+    } else if (movingPiece == 'P' || movingPiece == 'p') {
+        explanation = QStringLiteral(
+            "The pawn advances from %1 to %2, influencing nearby squares and helping claim space.")
+            .arg(from, to);
+    } else if (movingPiece == 'N' || movingPiece == 'n') {
+        explanation = QStringLiteral(
+            "The knight develops from %1 to %2. Knights are especially effective near the center, where they control more squares.")
+            .arg(from, to);
+    } else if (movingPiece == 'B' || movingPiece == 'b') {
+        explanation = QStringLiteral(
+            "The bishop moves from %1 to %2, opening or improving a diagonal and increasing long-range influence.")
+            .arg(from, to);
+    } else if (movingPiece == 'R' || movingPiece == 'r') {
+        explanation = QStringLiteral(
+            "The rook moves from %1 to %2, improving its control of the rank or file.")
+            .arg(from, to);
+    } else if (movingPiece == 'Q' || movingPiece == 'q') {
+        explanation = QStringLiteral(
+            "The queen moves from %1 to %2, combining rook-like and bishop-like movement. Keep her protected.")
+            .arg(from, to);
+    } else {
+        explanation = QStringLiteral(
+            "The king moves from %1 to %2. King safety is the priority throughout the game.")
+            .arg(from, to);
+    }
+
+    if (givesCheck) {
+        explanation += QStringLiteral(" Check! The opposing king is under attack.");
+    }
+    return explanation;
 }
 
 void ChessBoardWidget::playSelectedMove(Square destination) {
@@ -113,12 +185,18 @@ void ChessBoardWidget::playSelectedMove(Square destination) {
             if (chosen.isPromotion) {
                 chosen.promotion = PieceType::Queen;
             }
-            const QString notation = squareName(chosen.from) + QStringLiteral("–") +
-                                     squareName(chosen.to);
+            const char movingPiece = position_.pieceAt(chosen.from);
+            const char capturedPiece = position_.pieceAt(chosen.to);
             if (position_.makeMove(chosen)) {
-                moveHistory_.append(QStringLiteral("%1. %2")
-                    .arg(moveHistory_.size() + 1)
-                    .arg(notation));
+                const bool givesCheck = position_.inCheck(position_.sideToMove());
+                const QString notation = squareName(chosen.from) + QStringLiteral("–") +
+                                         squareName(chosen.to);
+                const int moveNumber = (moveHistory_.size() / 2) + 1;
+                const QString prefix = (moveHistory_.size() % 2 == 0)
+                    ? QStringLiteral("%1. ").arg(moveNumber)
+                    : QStringLiteral("%1... ").arg(moveNumber);
+                moveHistory_.append(prefix + notation);
+                latestExplanation_ = explainMove(chosen, movingPiece, capturedPiece, givesCheck);
                 selectedSquare_ = 64;
                 selectedMoves_ = MoveList{};
                 update();
@@ -131,7 +209,7 @@ void ChessBoardWidget::playSelectedMove(Square destination) {
 
 void ChessBoardWidget::notifyGameChanged() {
     if (gameChangedCallback_) {
-        gameChangedCallback_(moveHistory_, gameStatus());
+        gameChangedCallback_(moveHistory_, gameStatus(), latestExplanation_);
     }
 }
 
@@ -164,100 +242,116 @@ void ChessBoardWidget::mousePressEvent(QMouseEvent* event) {
 void ChessBoardWidget::drawPiece(QPainter& painter, const QRectF& square, char piece) const {
     const bool white = isWhitePiece(piece);
     const char kind = static_cast<char>(white ? piece : piece - 'a' + 'A');
-    const QColor fill = white ? QColor(250, 247, 235) : QColor(43, 48, 58);
-    const QColor outline = white ? QColor(65, 57, 48) : QColor(238, 230, 211);
-
+    const QColor body = white ? QColor(250, 249, 242) : QColor(48, 53, 62);
+    const QColor edge = white ? QColor(104, 98, 88) : QColor(17, 20, 25);
+    const QColor highlight = white ? QColor(255, 255, 255) : QColor(103, 111, 123);
     const qreal unit = square.width() / 100.0;
+
     painter.save();
-    painter.translate(square.left() + square.width() * 0.08,
-                      square.top() + square.height() * 0.06);
-    painter.scale(unit * 0.84, unit * 0.88);
+    painter.translate(square.left() + square.width() * 0.07,
+                      square.top() + square.height() * 0.04);
+    painter.scale(unit * 0.86, unit * 0.91);
     painter.setRenderHint(QPainter::Antialiasing, true);
 
     painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(0, 0, 0, 48));
-    painter.drawEllipse(QRectF(17, 84, 68, 10));
+    painter.setBrush(QColor(0, 0, 0, 62));
+    painter.drawEllipse(QRectF(15, 88, 70, 8));
 
-    QPainterPath shape;
+    QPainterPath silhouette;
     switch (kind) {
     case 'P':
-        shape.moveTo(28, 82); shape.lineTo(34, 70); shape.lineTo(42, 61);
-        shape.lineTo(40, 48); shape.lineTo(34, 43); shape.lineTo(36, 35);
-        shape.cubicTo(36, 20, 64, 20, 64, 35);
-        shape.lineTo(66, 43); shape.lineTo(60, 48); shape.lineTo(58, 61);
-        shape.lineTo(66, 70); shape.lineTo(72, 82); shape.closeSubpath();
+        silhouette.moveTo(23, 84); silhouette.cubicTo(28, 75, 37, 71, 39, 62);
+        silhouette.cubicTo(35, 57, 33, 51, 35, 45);
+        silhouette.cubicTo(22, 28, 35, 13, 50, 13);
+        silhouette.cubicTo(67, 13, 78, 30, 65, 45);
+        silhouette.cubicTo(67, 53, 64, 59, 61, 63);
+        silhouette.cubicTo(64, 72, 73, 76, 78, 84);
+        silhouette.closeSubpath();
         break;
     case 'R':
-        shape.moveTo(22, 82); shape.lineTo(28, 70); shape.lineTo(31, 36);
-        shape.lineTo(24, 36); shape.lineTo(24, 20); shape.lineTo(37, 20);
-        shape.lineTo(37, 29); shape.lineTo(46, 29); shape.lineTo(46, 20);
-        shape.lineTo(56, 20); shape.lineTo(56, 29); shape.lineTo(65, 29);
-        shape.lineTo(65, 20); shape.lineTo(78, 20); shape.lineTo(78, 36);
-        shape.lineTo(71, 36); shape.lineTo(74, 70); shape.lineTo(80, 82);
-        shape.closeSubpath();
+        silhouette.moveTo(19, 84); silhouette.lineTo(26, 72); silhouette.lineTo(29, 37);
+        silhouette.lineTo(22, 37); silhouette.lineTo(22, 19); silhouette.lineTo(35, 19);
+        silhouette.lineTo(35, 29); silhouette.lineTo(45, 29); silhouette.lineTo(45, 19);
+        silhouette.lineTo(55, 19); silhouette.lineTo(55, 29); silhouette.lineTo(65, 29);
+        silhouette.lineTo(65, 19); silhouette.lineTo(78, 19); silhouette.lineTo(78, 37);
+        silhouette.lineTo(71, 37); silhouette.lineTo(74, 72); silhouette.lineTo(81, 84);
+        silhouette.closeSubpath();
         break;
     case 'N':
-        shape.moveTo(22, 82); shape.lineTo(29, 70); shape.lineTo(35, 56);
-        shape.lineTo(31, 42); shape.lineTo(39, 22); shape.lineTo(51, 34);
-        shape.lineTo(58, 27); shape.lineTo(76, 43); shape.lineTo(69, 51);
-        shape.lineTo(73, 70); shape.lineTo(81, 82); shape.closeSubpath();
+        silhouette.moveTo(19, 84); silhouette.cubicTo(28, 74, 31, 62, 35, 53);
+        silhouette.cubicTo(25, 43, 30, 26, 42, 17);
+        silhouette.cubicTo(48, 28, 55, 31, 64, 30);
+        silhouette.cubicTo(76, 31, 82, 43, 76, 54);
+        silhouette.lineTo(66, 58); silhouette.lineTo(69, 72); silhouette.lineTo(81, 84);
+        silhouette.closeSubpath();
         break;
     case 'B':
-        shape.moveTo(22, 82); shape.lineTo(29, 70); shape.lineTo(37, 61);
-        shape.lineTo(34, 48); shape.cubicTo(24, 34, 39, 18, 50, 18);
-        shape.cubicTo(68, 18, 76, 36, 64, 49);
-        shape.lineTo(63, 61); shape.lineTo(72, 70); shape.lineTo(79, 82);
-        shape.closeSubpath();
+        silhouette.moveTo(20, 84); silhouette.cubicTo(29, 73, 37, 67, 38, 56);
+        silhouette.cubicTo(25, 43, 31, 20, 50, 15);
+        silhouette.cubicTo(69, 20, 75, 43, 62, 56);
+        silhouette.cubicTo(63, 67, 71, 73, 80, 84);
+        silhouette.closeSubpath();
         break;
     case 'Q':
-        shape.moveTo(18, 82); shape.lineTo(26, 70); shape.lineTo(32, 55);
-        shape.lineTo(26, 28); shape.lineTo(42, 42); shape.lineTo(50, 20);
-        shape.lineTo(58, 42); shape.lineTo(74, 28); shape.lineTo(68, 55);
-        shape.lineTo(74, 70); shape.lineTo(82, 82); shape.closeSubpath();
+        silhouette.moveTo(17, 84); silhouette.cubicTo(27, 73, 33, 66, 34, 55);
+        silhouette.lineTo(25, 30); silhouette.lineTo(42, 43); silhouette.lineTo(50, 18);
+        silhouette.lineTo(58, 43); silhouette.lineTo(75, 30); silhouette.lineTo(66, 55);
+        silhouette.cubicTo(67, 66, 73, 73, 83, 84);
+        silhouette.closeSubpath();
         break;
     case 'K':
-        shape.moveTo(20, 82); shape.lineTo(28, 70); shape.lineTo(35, 58);
-        shape.lineTo(35, 43); shape.lineTo(44, 36); shape.lineTo(44, 27);
-        shape.lineTo(36, 27); shape.lineTo(36, 20); shape.lineTo(44, 20);
-        shape.lineTo(44, 10); shape.lineTo(56, 10); shape.lineTo(56, 20);
-        shape.lineTo(64, 20); shape.lineTo(64, 27); shape.lineTo(56, 27);
-        shape.lineTo(56, 36); shape.lineTo(65, 43); shape.lineTo(65, 58);
-        shape.lineTo(72, 70); shape.lineTo(80, 82); shape.closeSubpath();
+        silhouette.moveTo(17, 84); silhouette.cubicTo(27, 73, 34, 67, 35, 56);
+        silhouette.lineTo(35, 44); silhouette.lineTo(43, 36); silhouette.lineTo(43, 27);
+        silhouette.lineTo(35, 27); silhouette.lineTo(35, 20); silhouette.lineTo(43, 20);
+        silhouette.lineTo(43, 10); silhouette.lineTo(57, 10); silhouette.lineTo(57, 20);
+        silhouette.lineTo(65, 20); silhouette.lineTo(65, 27); silhouette.lineTo(57, 27);
+        silhouette.lineTo(57, 36); silhouette.lineTo(65, 44); silhouette.lineTo(65, 56);
+        silhouette.cubicTo(66, 67, 73, 73, 83, 84);
+        silhouette.closeSubpath();
         break;
     default:
         painter.restore();
         return;
     }
 
-    painter.setBrush(fill);
-    painter.setPen(QPen(outline, 3.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    painter.drawPath(shape);
+    QLinearGradient material(18, 12, 82, 88);
+    material.setColorAt(0.0, highlight);
+    material.setColorAt(0.48, body);
+    material.setColorAt(1.0, white ? QColor(207, 201, 187) : QColor(25, 29, 36));
+    painter.setBrush(material);
+    painter.setPen(QPen(edge, 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.drawPath(silhouette);
 
+    // Distinctive Staunton details make the pieces readable at board scale.
+    painter.setBrush(material);
     if (kind == 'P') {
-        painter.setBrush(fill);
-        painter.drawEllipse(QRectF(36, 15, 28, 28));
+        painter.drawEllipse(QRectF(35, 12, 30, 30));
     } else if (kind == 'N') {
-        painter.setBrush(outline);
+        painter.setPen(QPen(edge, 2.0));
+        painter.drawLine(QPointF(41, 29), QPointF(54, 42));
         painter.setPen(Qt::NoPen);
-        painter.drawEllipse(QRectF(58, 39, 4, 4));
+        painter.setBrush(white ? QColor(45, 43, 40) : QColor(230, 225, 214));
+        painter.drawEllipse(QRectF(60, 40, 5, 5));
     } else if (kind == 'B') {
-        painter.setPen(QPen(outline, 3.0, Qt::SolidLine, Qt::RoundCap));
-        painter.drawLine(QPointF(44, 27), QPointF(57, 43));
+        painter.setPen(QPen(edge, 3.0, Qt::SolidLine, Qt::RoundCap));
+        painter.drawLine(QPointF(44, 25), QPointF(56, 43));
+        painter.setPen(QPen(highlight, 1.4));
+        painter.drawLine(QPointF(40, 48), QPointF(60, 48));
     } else if (kind == 'Q') {
         painter.setPen(Qt::NoPen);
-        painter.setBrush(fill);
-        painter.drawEllipse(QRectF(20, 19, 11, 11));
+        painter.setBrush(material);
+        painter.drawEllipse(QRectF(19, 22, 12, 12));
         painter.drawEllipse(QRectF(44, 9, 12, 12));
-        painter.drawEllipse(QRectF(69, 19, 11, 11));
+        painter.drawEllipse(QRectF(69, 22, 12, 12));
     } else if (kind == 'K') {
-        painter.setPen(QPen(outline, 3.0, Qt::SolidLine, Qt::RoundCap));
-        painter.drawLine(QPointF(50, 11), QPointF(50, 31));
-        painter.drawLine(QPointF(41, 20), QPointF(59, 20));
+        painter.setPen(QPen(edge, 3.0, Qt::SolidLine, Qt::RoundCap));
+        painter.drawLine(QPointF(50, 10), QPointF(50, 31));
+        painter.drawLine(QPointF(40, 20), QPointF(60, 20));
     }
 
-    painter.setBrush(fill);
-    painter.setPen(QPen(outline, 2.4));
-    painter.drawRoundedRect(QRectF(17, 78, 66, 8), 3, 3);
+    painter.setBrush(material);
+    painter.setPen(QPen(edge, 2.0));
+    painter.drawRoundedRect(QRectF(14, 80, 72, 9), 3, 3);
     painter.restore();
 }
 
@@ -269,10 +363,10 @@ void ChessBoardWidget::paintEvent(QPaintEvent* event) {
 
     const QRectF board = boardRect();
     const qreal cell = board.width() / 8.0;
-    const QColor light(232, 218, 190);
-    const QColor dark(119, 146, 111);
-    const QColor selected(246, 220, 95, 190);
-    const QColor moveDot(36, 45, 49, 115);
+    const QColor light(238, 238, 210);
+    const QColor dark(118, 150, 86);
+    const QColor selected(246, 220, 95, 165);
+    const QColor moveDot(30, 39, 42, 125);
 
     for (int displayRank = 0; displayRank < 8; ++displayRank) {
         for (int file = 0; file < 8; ++file) {
@@ -284,15 +378,15 @@ void ChessBoardWidget::paintEvent(QPaintEvent* event) {
 
             if (square == selectedSquare_) {
                 painter.fillRect(cellRect, selected);
-                painter.setPen(QPen(QColor(255, 239, 150), 3));
+                painter.setPen(QPen(QColor(255, 245, 170), 2.5));
                 painter.setBrush(Qt::NoBrush);
-                painter.drawRect(cellRect.adjusted(1.5, 1.5, -1.5, -1.5));
+                painter.drawRect(cellRect.adjusted(1.0, 1.0, -1.0, -1.0));
             }
 
             const char piece = position_.pieceAt(square);
             if (piece != '.') {
-                drawPiece(painter, cellRect.adjusted(cell * 0.06, cell * 0.04,
-                                                     -cell * 0.06, -cell * 0.04), piece);
+                drawPiece(painter, cellRect.adjusted(cell * 0.055, cell * 0.035,
+                                                     -cell * 0.055, -cell * 0.035), piece);
             }
         }
     }

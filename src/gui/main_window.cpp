@@ -3,6 +3,7 @@
 #include "gui/chess_board_widget.h"
 
 #include <QFont>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -14,32 +15,32 @@ namespace mychess::gui {
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle(QStringLiteral("MyChess"));
-    resize(1120, 760);
-    setMinimumSize(900, 650);
+    resize(1180, 790);
+    setMinimumSize(940, 680);
 
     auto* central = new QWidget(this);
     auto* root = new QHBoxLayout(central);
     root->setContentsMargins(24, 20, 24, 20);
-    root->setSpacing(24);
+    root->setSpacing(26);
 
     board_ = new ChessBoardWidget(central);
     root->addWidget(board_, 1);
 
     auto* panel = new QWidget(central);
-    panel->setFixedWidth(260);
+    panel->setFixedWidth(290);
     auto* panelLayout = new QVBoxLayout(panel);
     panelLayout->setContentsMargins(0, 8, 0, 8);
-    panelLayout->setSpacing(14);
+    panelLayout->setSpacing(13);
 
     auto* title = new QLabel(QStringLiteral("MYCHESS"), panel);
     QFont titleFont = title->font();
-    titleFont.setPointSize(19);
+    titleFont.setPointSize(20);
     titleFont.setBold(true);
     title->setFont(titleFont);
     title->setStyleSheet(QStringLiteral("color: #f3e8d0; letter-spacing: 3px;"));
 
-    auto* subtitle = new QLabel(QStringLiteral("A chess game, built from scratch."), panel);
-    subtitle->setStyleSheet(QStringLiteral("color: #9da5b2;"));
+    auto* subtitle = new QLabel(QStringLiteral("Play. Learn. Improve."), panel);
+    subtitle->setStyleSheet(QStringLiteral("color: #9da5b2; font-size: 12px;"));
 
     auto* statusCaption = new QLabel(QStringLiteral("GAME STATUS"), panel);
     statusCaption->setStyleSheet(QStringLiteral(
@@ -48,6 +49,18 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     statusLabel_->setWordWrap(true);
     statusLabel_->setStyleSheet(QStringLiteral(
         "color: #f3e8d0; background: #343a45; border-radius: 8px; padding: 12px;"));
+
+    auto* explanationCaption = new QLabel(QStringLiteral("MOVE EXPLANATION"), panel);
+    explanationCaption->setStyleSheet(QStringLiteral(
+        "color: #b9c6a4; font-size: 10px; font-weight: 700; letter-spacing: 1px;"));
+    explanationLabel_ = new QLabel(
+        QStringLiteral("Welcome to MyChess. Select a piece to explore its legal moves."), panel);
+    explanationLabel_->setWordWrap(true);
+    explanationLabel_->setMinimumHeight(112);
+    explanationLabel_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    explanationLabel_->setStyleSheet(QStringLiteral(
+        "color: #e8e2d5; background: #2a302b; border: 1px solid #465343;"
+        " border-radius: 9px; padding: 12px;"));
 
     auto* historyCaption = new QLabel(QStringLiteral("MOVE HISTORY"), panel);
     historyCaption->setStyleSheet(QStringLiteral(
@@ -64,10 +77,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     newGame->setCursor(Qt::PointingHandCursor);
     newGame->setMinimumHeight(42);
     newGame->setStyleSheet(QStringLiteral(
-        "QPushButton { background: #d5b982; color: #20242b; border: 0;"
+        "QPushButton { background: #81b64c; color: #172016; border: 0;"
         " border-radius: 8px; font-weight: 700; }"
-        "QPushButton:hover { background: #e4ca96; }"
-        "QPushButton:pressed { background: #bea16d; }"));
+        "QPushButton:hover { background: #95c65c; }"
+        "QPushButton:pressed { background: #6f9f3f; }"));
     QObject::connect(newGame, &QPushButton::clicked, board_, [this] {
         board_->resetGame();
     });
@@ -80,10 +93,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     panelLayout->addWidget(title);
     panelLayout->addWidget(subtitle);
-    panelLayout->addSpacing(12);
+    panelLayout->addSpacing(7);
     panelLayout->addWidget(statusCaption);
     panelLayout->addWidget(statusLabel_);
-    panelLayout->addSpacing(8);
+    panelLayout->addWidget(explanationCaption);
+    panelLayout->addWidget(explanationLabel_);
     panelLayout->addWidget(historyCaption);
     panelLayout->addWidget(moveList_, 1);
     panelLayout->addWidget(newGame);
@@ -93,14 +107,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setCentralWidget(central);
     setStyleSheet(QStringLiteral("QMainWindow, QWidget { background: #1c1f26; color: #e8e2d5; }"));
 
-    board_->setGameChangedCallback([this](const QStringList& moves, const QString& status) {
-        statusLabel_->setText(status);
-        moveList_->clear();
-        moveList_->addItems(moves);
-        if (!moves.isEmpty()) {
-            moveList_->scrollToBottom();
-        }
-    });
+    board_->setGameChangedCallback(
+        [this](const QStringList& moves, const QString& status, const QString& explanation) {
+            statusLabel_->setText(status);
+            explanationLabel_->setText(explanation);
+            moveList_->clear();
+            moveList_->addItems(moves);
+            if (!moves.isEmpty()) {
+                moveList_->scrollToBottom();
+            }
+        });
 }
 
 } // namespace mychess::gui

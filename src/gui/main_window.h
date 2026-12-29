@@ -16,6 +16,7 @@ public:
 private:
     ChessBoardWidget* board_{nullptr};
     QLabel* statusLabel_{nullptr};
+    QLabel* explanationLabel_{nullptr};
     QListWidget* moveList_{nullptr};
 };
 
