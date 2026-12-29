@@ -1,38 +1,27 @@
 # Engine Development Plan
 
-MyChess is an independent C++20 engine. Stockfish is a study reference and competitive benchmark, not a runtime dependency.
+MyChess is an independent C++20 chess engine. Stockfish is a study reference and competitive benchmark, not a runtime dependency.
+
+## Implemented core
+- Twelve piece bitboards and cached occupancy per side.
+- Compile-time knight, king, and pawn attack tables.
+- Bit operations for population count and least-significant-bit iteration.
+- Pseudo-legal move generation for pawns, leapers, sliders, promotions, en passant, and castling.
+- Legal filtering by applying each candidate to a copied position and checking king safety.
+- Recursive perft and start-position regression checks at depths 1–3.
+- Release optimization and optional link-time optimization.
 
 ## Performance principles
-- Keep hot-path state compact and allocation-free.
-- Prefer bitboards and precomputed attacks for move generation.
-- Use make/unmake with compact undo state instead of copying whole positions in search.
-- Benchmark nodes per second and fixed-position search results in Release builds.
+- Keep hot-path state compact and use fixed-capacity move lists.
+- Benchmark only Release builds and compare identical positions/depths.
 - Require perft and regression tests before accepting move-generation optimizations.
 - Keep portable baseline builds; architecture-specific tuning must be optional and measured.
 
-## Implemented foundation
-- 64-bit bitboard type with compile-time knight, king, and pawn attack tables.
-- Bit operations for directional shifts, population count, and least-significant-bit iteration.
-- Position storage with twelve piece bitboards and cached per-color occupancy.
-- Release optimization flags and optional link-time optimization.
-
-## Roadmap
-### Position and rules
-- FEN parsing and serialization.
-- Compact move encoding and reversible make/unmake state.
-- Sliding-piece attacks, initially with a clear reference implementation and then optimized lookup tables.
-- Complete legal move generation, including checks, pins, castling, en passant, and promotions.
-- Perft suite and known-position regression tests.
-
-### Search and evaluation
-1. Negamax with alpha-beta pruning.
-2. Iterative deepening and principal-variation search.
-3. Move ordering, quiescence search, and aspiration windows.
-4. Zobrist hashing and a cache-friendly transposition table.
-5. Time management, node limits, and reproducible benchmarks.
-6. Evaluation improvements, then assess NNUE after a reliable search engine exists.
-
-### Protocol and application
-- UCI protocol with robust command handling.
-- Qt 6 desktop GUI communicating with the engine over UCI.
-- Automated matches against fixed engine versions and time controls.
+## Next milestones
+1. Add FEN parsing and a broad standard perft suite, including castling, en passant, pins, and promotions.
+2. Replace copy-per-candidate legality filtering with efficient make/unmake and compact undo state.
+3. Optimize sliding attacks with verified occupancy-indexed lookup tables.
+4. Add UCI, then a baseline negamax/alpha-beta search.
+5. Add iterative deepening, move ordering, quiescence, Zobrist hashing, and a transposition table.
+6. Improve evaluation and assess NNUE only after the search is reliable.
+7. Benchmark against pinned Stockfish versions using reproducible time controls.

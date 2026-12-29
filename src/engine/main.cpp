@@ -1,10 +1,19 @@
 #include "core/position.h"
+#include <charconv>
 #include <iostream>
-int main()
-{
-    const mychess::Position position = mychess::Position::startingPosition();
-    std::cout << "MyChess Engine v0.2.0\n";
-    std::cout << "Bitboard position foundation is running.\n\n";
-    std::cout << position.toAscii();
-    return 0;
+#include <string_view>
+int main(int argc,char** argv) {
+ const mychess::Position position=mychess::Position::startingPosition();
+ if(argc==3&&std::string_view(argv[1])=="--perft") {
+  int depth=0; const std::string_view value(argv[2]);
+  const auto [ptr,error]=std::from_chars(value.data(),value.data()+value.size(),depth);
+  if(error!=std::errc{}||ptr!=value.data()+value.size()||depth<0||depth>8) {
+   std::cerr<<"Usage: MyChessEngine --perft <depth 0..8>\n"; return 2;
+  }
+  std::cout<<"Nodes: "<<position.perft(depth)<<'\n'; return 0;
+ }
+ std::cout<<"MyChess Engine v0.3.0\nBitboard move-generation foundation is running.\n\n";
+ std::cout<<position.toAscii();
+ std::cout<<"Legal moves from start: "<<position.legalMoves().size()<<'\n';
+ std::cout<<"Run with --perft <depth> to benchmark move generation.\n"; return 0;
 }
