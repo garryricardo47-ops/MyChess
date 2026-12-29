@@ -1,6 +1,7 @@
 #include "gui/chess_board_widget.h"
 
 #include <QLinearGradient>
+#include <QLineF>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -179,6 +180,13 @@ QString ChessBoardWidget::explainMove(const Move& move, char movingPiece,
 }
 
 void ChessBoardWidget::playSelectedMove(Square destination) {
+    for (const BoardArrow& arrow : arrows_) {
+        drawArrow(painter, arrow.from, arrow.to, arrow.color);
+    }
+    if (drawingArrow_ && arrowPreview_ < 64) {
+        drawArrow(painter, arrowStart_, arrowPreview_, arrowColor_, true);
+    }
+
     for (const Move move : selectedMoves_) {
         if (move.to == destination) {
             Move chosen = move;
@@ -214,6 +222,21 @@ void ChessBoardWidget::notifyGameChanged() {
 }
 
 void ChessBoardWidget::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::RightButton) {
+        arrowStart_ = squareAt(event->position());
+        arrowPreview_ = arrowStart_;
+        drawingArrow_ = arrowStart_ < 64;
+        if (drawingArrow_) {
+            const Qt::KeyboardModifiers mods = event->modifiers();
+            arrowColor_ = mods.testFlag(Qt::ShiftModifier) ? QColor("#e34b4b")
+                : mods.testFlag(Qt::ControlModifier) ? QColor("#438bd5")
+                : mods.testFlag(Qt::AltModifier) ? QColor("#e5b93f")
+                : QColor("#28a745");
+        }
+        event->accept();
+        update();
+        return;
+    }
     if (event->button() != Qt::LeftButton) {
         QWidget::mousePressEvent(event);
         return;
@@ -237,6 +260,89 @@ void ChessBoardWidget::mousePressEvent(QMouseEvent* event) {
     }
 
     selectSquare(clicked);
+}
+
+void ChessBoardWidget::mouseMoveEvent(QMouseEvent* event) {
+    if (drawingArrow_) {
+        arrowPreview_ = squareAt(event->position());
+        update();
+        event->accept();
+        return;
+    }
+    QWidget::mouseMoveEvent(event);
+}
+
+void ChessBoardWidget::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::RightButton && drawingArrow_) {
+        const Square destination = squareAt(event->position());
+        if (destination < 64) {
+            if (destination == arrowStart_) {
+                auto it = std::find_if(arrows_.begin(), arrows_.end(),
+                    [this](const BoardArrow& arrow) { return arrow.from == arrowStart_ && arrow.to == arrowStart_; });
+                if (it == arrows_.end()) arrows_.push_back({arrowStart_, destination, arrowColor_});
+                else arrows_.erase(it);
+            } else {
+                auto it = std::find_if(arrows_.begin(), arrows_.end(),
+                    [this, destination](const BoardArrow& arrow) { return arrow.from == arrowStart_ && arrow.to == destination; });
+                if (it == arrows_.end()) arrows_.push_back({arrowStart_, destination, arrowColor_});
+                else arrows_.erase(it);
+            }
+        }
+        drawingArrow_ = false;
+        arrowStart_ = 64;
+        arrowPreview_ = 64;
+        update();
+        event->accept();
+        return;
+    }
+    QWidget::mouseReleaseEvent(event);
+}
+
+void ChessBoardWidget::drawArrow(QPainter& painter, Square from, Square to,
+                                 const QColor& color, bool preview) const {
+    if (from >= 64 || to >= 64) return;
+    const QRectF board = boardRect();
+    const qreal cell = board.width() / 8.0;
+    const auto center = [board, cell](Square square) {
+        return QPointF(board.left() + (fileOf(square) + 0.5) * cell,
+                       board.top() + (7 - rankOf(square) + 0.5) * cell);
+    };
+    const QPointF start = center(from);
+    const QPointF finish = center(to);
+    QLineF line(start, finish);
+    if (line.length() < 1.0) {
+        painter.save();
+        QColor fill = color; fill.setAlpha(preview ? 105 : 125);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(fill);
+        painter.drawEllipse(start, cell * 0.27, cell * 0.27);
+        painter.restore();
+        return;
+    }
+    const QPointF direction((finish.x() - start.x()) / line.length(),
+                            (finish.y() - start.y()) / line.length());
+    const QPointF normal(-direction.y(), direction.x());
+    const qreal shaft = cell * 0.17;
+    const qreal headLength = cell * 0.34;
+    const qreal headWidth = cell * 0.42;
+    const QPointF tip = finish - direction * (cell * 0.08);
+    const QPointF base = tip - direction * headLength;
+    const QPointF tail = start + direction * (cell * 0.18);
+    QPolygonF arrow;
+    arrow << tail + normal * (shaft * 0.5)
+          << base + normal * (shaft * 0.5)
+          << base + normal * (headWidth * 0.5)
+          << tip
+          << base - normal * (headWidth * 0.5)
+          << base - normal * (shaft * 0.5)
+          << tail - normal * (shaft * 0.5);
+    painter.save();
+    QColor fill = color;
+    fill.setAlpha(preview ? 145 : 165);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(fill);
+    painter.drawPolygon(arrow);
+    painter.restore();
 }
 
 void ChessBoardWidget::drawPiece(QPainter& painter, const QRectF& square, char piece) const {
