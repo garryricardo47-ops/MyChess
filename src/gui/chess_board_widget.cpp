@@ -183,13 +183,6 @@ QString ChessBoardWidget::explainMove(const Move& move, char movingPiece,
 }
 
 void ChessBoardWidget::playSelectedMove(Square destination) {
-    for (const BoardArrow& arrow : arrows_) {
-        drawArrow(painter, arrow.from, arrow.to, arrow.color);
-    }
-    if (drawingArrow_ && arrowPreview_ < 64) {
-        drawArrow(painter, arrowStart_, arrowPreview_, arrowColor_, true);
-    }
-
     for (const Move move : selectedMoves_) {
         if (move.to == destination) {
             Move chosen = move;
