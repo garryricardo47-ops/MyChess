@@ -4,6 +4,8 @@
 
 #include <QColor>
 #include <QPointF>
+#include <QPixmap>
+#include <QHash>
 #include <QVector>
 #include <QRectF>
 #include <QString>
@@ -49,6 +51,7 @@ private:
     QString latestExplanation_{QStringLiteral(
         "Welcome to MyChess. Select a piece to explore its legal moves.")};
     GameChangedCallback gameChangedCallback_{};
+    QHash<char, QPixmap> neoPieces_{};
 
     [[nodiscard]] QRectF boardRect() const noexcept;
     [[nodiscard]] Square squareAt(const QPointF& point) const noexcept;

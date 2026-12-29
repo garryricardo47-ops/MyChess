@@ -34,6 +34,10 @@ if(MYCHESS_BUILD_GUI)
             src/gui/chess_board_widget.h
         )
         target_link_libraries(MyChess PRIVATE mychess_core mychess_options Qt6::Widgets)
+        add_custom_command(TARGET MyChess POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:MyChess>/assets
+            COMMENT "Copying MyChess Neo piece artwork")
         set_target_properties(MyChess PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE)
         message(STATUS "MyChess desktop GUI enabled (Qt 6 Widgets found).")
     else()

@@ -4,6 +4,8 @@
 #include <QLineF>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QCoreApplication>
+#include <QDir>
 #include <QPainterPath>
 #include <QPolygonF>
 #include <QPen>
@@ -45,6 +47,20 @@ ChessBoardWidget::ChessBoardWidget(QWidget* parent) : QWidget(parent) {
     setMinimumSize(520, 520);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setMouseTracking(true);
+    const QString assetDir = QDir(QCoreApplication::applicationDirPath())
+        .filePath(QStringLiteral("assets/pieces/neo"));
+    const QList<QPair<char, QString>> pieceFiles = {
+        {'K', QStringLiteral("wk.png")}, {'Q', QStringLiteral("wq.png")},
+        {'R', QStringLiteral("wr.png")}, {'B', QStringLiteral("wb.png")},
+        {'N', QStringLiteral("wn.png")}, {'P', QStringLiteral("wp.png")},
+        {'k', QStringLiteral("bk.png")}, {'q', QStringLiteral("bq.png")},
+        {'r', QStringLiteral("br.png")}, {'b', QStringLiteral("bb.png")},
+        {'n', QStringLiteral("bn.png")}, {'p', QStringLiteral("bp.png")}
+    };
+    for (const auto& [piece, filename] : pieceFiles) {
+        QPixmap image(QDir(assetDir).filePath(filename));
+        if (!image.isNull()) neoPieces_.insert(piece, image);
+    }
 }
 
 void ChessBoardWidget::setGameChangedCallback(GameChangedCallback callback) {
@@ -343,6 +359,18 @@ void ChessBoardWidget::drawArrow(QPainter& painter, Square from, Square to,
 }
 
 void ChessBoardWidget::drawPiece(QPainter& painter, const QRectF& square, char piece) const {
+    const auto neo = neoPieces_.constFind(piece);
+    if (neo != neoPieces_.cend() && !neo->isNull()) {
+        painter.save();
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        const QRectF target = square.adjusted(square.width() * 0.025,
+                                              square.height() * 0.025,
+                                              -square.width() * 0.025,
+                                              -square.height() * 0.025);
+        painter.drawPixmap(target, *neo, neo->rect());
+        painter.restore();
+        return;
+    }
     const bool white = isWhitePiece(piece);
     const char kind = static_cast<char>(white ? piece : piece - 'a' + 'A');
     const QColor body = white ? QColor(250, 249, 242) : QColor(48, 53, 62);
