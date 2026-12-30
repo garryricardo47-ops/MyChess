@@ -178,7 +178,7 @@ OpeningIndex loadOpeningIndex(const std::filesystem::path& directory, bool& load
             for (std::size_t count = 1; count <= sanMoves.size(); ++count) {
                 const std::string key = prefixKey(sanMoves, count);
                 auto found = index.find(key);
-                if (found == index.end() || sanMoves.size() > found->second.sequenceLength) {
+                if (found == index.end() || sanMoves.size() < found->second.sequenceLength) {
                     index.insert_or_assign(key, OpeningInfo{eco, name, sanMoves.size()});
                 }
             }
