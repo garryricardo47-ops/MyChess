@@ -64,6 +64,95 @@ jobs:
         run: cmake --build build-gui --config Release --parallel
       - name: Deploy Qt runtime libraries
         run: '& "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime --no-translations --no-opengl-sw --no-system-d3d-compiler "build-gui\Release\MyChess.exe"'
+      - name: Download, verify, and smoke-test Mite Lite Review
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archive = Join-Path $env:RUNNER_TEMP "Mite-v1.0.0-Windows.zip"
+          $url = "https://github.com/v3ravani/mite-chess-engine/releases/download/v1.0.0/Mite-v1.0.0-Windows.zip"
+          $expectedSha256 = "9c56611b69dd201adf1075e15797c54a6d197d57c690a5e8595688a00648312d"
+
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actualSha256 = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "Mite archive SHA-256 mismatch. Expected $expectedSha256 but got $actualSha256."
+          }
+
+          $extractDir = Join-Path $env:RUNNER_TEMP "mite-extracted"
+          Expand-Archive -Path $archive -DestinationPath $extractDir -Force
+          $engine = Get-ChildItem -Path $extractDir -Filter "Mite.exe" -File -Recurse |
+            Select-Object -First 1
+          if (-not $engine -or $engine.Length -gt 300000) {
+            throw "The official Mite release did not contain the expected compact Mite.exe."
+          }
+
+          $miteProcess = [System.Diagnostics.Process]::new()
+          $miteProcess.StartInfo.FileName = $engine.FullName
+          $miteProcess.StartInfo.UseShellExecute = $false
+          $miteProcess.StartInfo.CreateNoWindow = $true
+          $miteProcess.StartInfo.RedirectStandardInput = $true
+          $miteProcess.StartInfo.RedirectStandardOutput = $true
+          $miteProcess.StartInfo.RedirectStandardError = $true
+          $miteProcess.Start() | Out-Null
+          $miteProcess.StandardInput.WriteLine("uci")
+          $miteProcess.StandardInput.Flush()
+
+          $miteName = ""
+          $handshakeComplete = $false
+          $handshakeTimer = [System.Diagnostics.Stopwatch]::StartNew()
+          while (-not $handshakeComplete -and $handshakeTimer.Elapsed.TotalSeconds -lt 15) {
+            $lineTask = $miteProcess.StandardOutput.ReadLineAsync()
+            if (-not $lineTask.Wait(15000)) { throw "Mite UCI handshake timed out." }
+            $line = $lineTask.Result
+            if ($line -eq $null) { throw "Mite exited before completing its UCI handshake." }
+            if ($line.StartsWith("id name ")) { $miteName = $line.Substring(8) }
+            if ($line -eq "uciok") { $handshakeComplete = $true }
+          }
+          if (-not $handshakeComplete -or -not $miteName.StartsWith("Mite")) {
+            throw "Expected Mite but received engine identity: $miteName"
+          }
+
+          $miteProcess.StandardInput.WriteLine("isready")
+          $miteProcess.StandardInput.Flush()
+          $ready = $false
+          $readyTimer = [System.Diagnostics.Stopwatch]::StartNew()
+          while (-not $ready -and $readyTimer.Elapsed.TotalSeconds -lt 15) {
+            $readyTask = $miteProcess.StandardOutput.ReadLineAsync()
+            if (-not $readyTask.Wait(15000)) { throw "Mite isready timed out." }
+            if ($readyTask.Result -eq "readyok") { $ready = $true }
+          }
+          if (-not $ready) { throw "Mite did not answer isready." }
+
+          $miteProcess.StandardInput.WriteLine("position startpos")
+          $miteProcess.StandardInput.WriteLine("go depth 1")
+          $miteProcess.StandardInput.Flush()
+          $bestMove = ""
+          $searchTimer = [System.Diagnostics.Stopwatch]::StartNew()
+          while ([string]::IsNullOrEmpty($bestMove) -and $searchTimer.Elapsed.TotalSeconds -lt 30) {
+            $searchTask = $miteProcess.StandardOutput.ReadLineAsync()
+            if (-not $searchTask.Wait(30000)) { throw "Mite depth-1 search timed out." }
+            $line = $searchTask.Result
+            if ($line -eq $null) { throw "Mite exited during the depth-1 search." }
+            if ($line.StartsWith("bestmove ")) { $bestMove = $line }
+          }
+          if ($bestMove -notmatch "^bestmove [a-h][1-8][a-h][1-8][qrbn]?$") {
+            throw "Mite returned an invalid UCI bestmove line: $bestMove"
+          }
+          Write-Host "Mite UCI smoke test passed: $bestMove ($($engine.Length) bytes)"
+
+          $miteProcess.StandardInput.WriteLine("quit")
+          $miteProcess.StandardInput.Flush()
+          if (-not $miteProcess.WaitForExit(3000)) {
+            $miteProcess.Kill()
+            throw "Mite did not exit cleanly after its UCI smoke test."
+          }
+
+          $mitePackage = "build-gui/Release/mite"
+          New-Item -ItemType Directory -Path $mitePackage -Force | Out-Null
+          Copy-Item -Path $engine.FullName -Destination (Join-Path $mitePackage "Mite.exe")
+          Copy-Item -Path "licenses/mite/LICENSE.txt" -Destination (Join-Path $mitePackage "LICENSE.txt")
+          Copy-Item -Path "licenses/mite/NOTICE.txt" -Destination (Join-Path $mitePackage "NOTICE.txt")
+          Write-Host "Bundled Mite Lite Review into the main MyChess application."
       - name: Upload playable Windows build
         uses: actions/upload-artifact@v4
         with:

@@ -1,4 +1,4 @@
-#include "gui/stockfish_uci.h"
+#include "gui/uci_chess_engine.h"
 
 #include <QElapsedTimer>
 #include <QIODevice>
@@ -37,17 +37,17 @@ mychess::PieceType promotionType(char value) {
     case 'b': return mychess::PieceType::Bishop;
     case 'r': return mychess::PieceType::Rook;
     case 'q': return mychess::PieceType::Queen;
-    default: throw std::runtime_error("Stockfish returned an invalid promotion move.");
+    default: throw std::runtime_error("The analysis engine returned an invalid promotion move.");
     }
 }
 
 } // namespace
 
-StockfishUciEngine::StockfishUciEngine(QString executablePath)
-    : executablePath_(std::move(executablePath)) {
+UciChessEngine::UciChessEngine(QString executablePath, UciEngineKind kind)
+    : executablePath_(std::move(executablePath)), kind_(kind) {
 }
 
-StockfishUciEngine::~StockfishUciEngine() {
+UciChessEngine::~UciChessEngine() {
     if (process_.state() == QProcess::Running) {
         process_.write("quit\n");
         if (!process_.waitForFinished(2'000)) {
@@ -57,9 +57,9 @@ StockfishUciEngine::~StockfishUciEngine() {
     }
 }
 
-void StockfishUciEngine::sendCommand(const QByteArray& command) {
+void UciChessEngine::sendCommand(const QByteArray& command) {
     if (process_.state() != QProcess::Running) {
-        throw std::runtime_error("Stockfish process is not running.");
+        throw std::runtime_error("Analysis engine process is not running.");
     }
     const QByteArray line = command + '\n';
     if (process_.write(line) != line.size() || !process_.waitForBytesWritten(5'000)) {
@@ -69,7 +69,7 @@ void StockfishUciEngine::sendCommand(const QByteArray& command) {
     }
 }
 
-QString StockfishUciEngine::readLine(int timeoutMs) {
+QString UciChessEngine::readLine(int timeoutMs) {
     QElapsedTimer timer;
     timer.start();
     while (true) {
@@ -86,20 +86,20 @@ QString StockfishUciEngine::readLine(int timeoutMs) {
 
         const int remaining = timeoutMs - static_cast<int>(timer.elapsed());
         if (remaining <= 0) {
-            throw std::runtime_error("Timed out waiting for a response from Stockfish 19.");
+            throw std::runtime_error("Timed out waiting for a response from the analysis engine.");
         }
         const bool ready = process_.waitForReadyRead(std::min(remaining, 1'000));
         outputBuffer_ += process_.readAllStandardOutput();
         if (!ready && process_.state() != QProcess::Running) {
             const QString details = QString::fromLocal8Bit(process_.readAllStandardError());
             throw std::runtime_error(
-                QStringLiteral("Stockfish stopped unexpectedly. %1 %2")
+                QStringLiteral("Analysis engine stopped unexpectedly. %1 %2")
                     .arg(process_.errorString(), details).toStdString());
         }
     }
 }
 
-void StockfishUciEngine::ensureStarted() {
+void UciChessEngine::ensureStarted() {
     if (initialized_) return;
 
     process_.setProgram(executablePath_);
@@ -107,7 +107,7 @@ void StockfishUciEngine::ensureStarted() {
     process_.start(QIODevice::ReadWrite);
     if (!process_.waitForStarted(StartupTimeoutMs)) {
         throw std::runtime_error(
-            QStringLiteral("Could not start Stockfish 19 at '%1': %2")
+            QStringLiteral("Could not start the analysis engine at '%1': %2")
                 .arg(executablePath_, process_.errorString()).toStdString());
     }
 
@@ -119,20 +119,27 @@ void StockfishUciEngine::ensureStarted() {
         if (line.startsWith(QStringLiteral("id name "))) engineName_ = line.mid(8).trimmed();
         if (line == QStringLiteral("uciok")) break;
         if (handshake.elapsed() > StartupTimeoutMs) {
-            throw std::runtime_error("Stockfish did not complete its UCI handshake.");
+            throw std::runtime_error("The analysis engine did not complete its UCI handshake.");
         }
     }
-    if (!engineName_.startsWith(QStringLiteral("Stockfish 19"))) {
+    const QString expectedName = kind_ == UciEngineKind::Mite
+        ? QStringLiteral("Mite") : QStringLiteral("Stockfish 19");
+    if (!engineName_.startsWith(expectedName)) {
         throw std::runtime_error(
-            QStringLiteral("Expected Stockfish 19, but the selected engine identifies itself as '%1'.")
-                .arg(engineName_.isEmpty() ? QStringLiteral("unknown engine") : engineName_)
+            QStringLiteral("Expected %1, but the selected executable identifies itself as '%2'.")
+                .arg(expectedName,
+                     engineName_.isEmpty() ? QStringLiteral("unknown engine") : engineName_)
                 .toStdString());
     }
 
-    const unsigned int cores = std::thread::hardware_concurrency();
-    const int threads = std::clamp(static_cast<int>(cores == 0 ? 2U : cores), 1, 4);
-    sendCommand(QStringLiteral("setoption name Threads value %1").arg(threads).toUtf8());
-    sendCommand(QStringLiteral("setoption name Hash value %1").arg(HashMegabytes).toUtf8());
+    // Mite has a fixed 16 MB hash table and does not implement UCI setoption.
+    // Stockfish supports both options, so tune it within reasonable desktop limits.
+    if (kind_ == UciEngineKind::Stockfish19) {
+        const unsigned int cores = std::thread::hardware_concurrency();
+        const int threads = std::clamp(static_cast<int>(cores == 0 ? 2U : cores), 1, 4);
+        sendCommand(QStringLiteral("setoption name Threads value %1").arg(threads).toUtf8());
+        sendCommand(QStringLiteral("setoption name Hash value %1").arg(HashMegabytes).toUtf8());
+    }
     sendCommand("isready");
 
     QElapsedTimer readyTimer;
@@ -146,7 +153,7 @@ void StockfishUciEngine::ensureStarted() {
     initialized_ = true;
 }
 
-mychess::Move StockfishUciEngine::parseBestMove(
+mychess::Move UciChessEngine::parseBestMove(
     const Position& position, const QString& uciMove) const {
     if (uciMove.size() < 4 || uciMove == QStringLiteral("(none)") ||
         uciMove == QStringLiteral("0000")) {
@@ -166,7 +173,7 @@ mychess::Move StockfishUciEngine::parseBestMove(
     const int toFile = file(uciMove.at(2));
     const int toRank = rank(uciMove.at(3));
     if (fromFile < 0 || fromRank < 0 || toFile < 0 || toRank < 0) {
-        throw std::runtime_error("Stockfish returned malformed UCI move coordinates.");
+        throw std::runtime_error("The analysis engine returned malformed UCI move coordinates.");
     }
 
     const Square from = makeSquare(fromFile, fromRank);
@@ -181,13 +188,13 @@ mychess::Move StockfishUciEngine::parseBestMove(
     }
 
     throw std::runtime_error(
-        QStringLiteral("Stockfish returned a move that is not legal in the supplied position: %1")
+        QStringLiteral("The analysis engine returned a move that is not legal in the supplied position: %1")
             .arg(uciMove).toStdString());
 }
 
-imperion::SearchResult StockfishUciEngine::search(const Position& position, int depth) {
+imperion::SearchResult UciChessEngine::search(const Position& position, int depth) {
     if (depth < 1 || depth > 24) {
-        throw std::invalid_argument("Stockfish review depth must be between 1 and 24.");
+        throw std::invalid_argument("Analysis depth must be between 1 and 24.");
     }
     ensureStarted();
     sendCommand(QStringLiteral("position fen %1")
@@ -232,7 +239,7 @@ imperion::SearchResult StockfishUciEngine::search(const Position& position, int 
             break;
         }
         if (searchTimer.elapsed() > SearchTimeoutMs) {
-            throw std::runtime_error("Stockfish exceeded the three-minute search safety timeout.");
+            throw std::runtime_error("The analysis engine exceeded the three-minute search safety timeout.");
         }
     }
 

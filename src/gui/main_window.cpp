@@ -2,7 +2,7 @@
 
 #include "gui/chess_board_widget.h"
 #include "engine/game_review.h"
-#include "gui/stockfish_uci.h"
+#include "gui/uci_chess_engine.h"
 
 #include <QAbstractItemView>
 #include <QComboBox>
@@ -408,13 +408,39 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     reviewCaption->setStyleSheet(QStringLiteral(
         "color: #b9c6a4; font-size: 10px; font-weight: 700; letter-spacing: 1px;"));
 
+    auto* reviewEngineLabel = new QLabel(QStringLiteral("Review engine"), panel);
+    reviewEngineLabel->setStyleSheet(QStringLiteral("color: #9da5b2; font-size: 11px;"));
+    reviewEngine_ = new QComboBox(panel);
+    reviewEngine_->addItem(QStringLiteral("Lite Review — Mite (~115 KB)"), QStringLiteral("mite"));
+    reviewEngine_->addItem(QStringLiteral("Deep Review — Stockfish 19 (~80 MB)"), QStringLiteral("stockfish19"));
+    reviewEngine_->setCurrentIndex(0);
+    reviewEngine_->setStyleSheet(QStringLiteral(
+        "QComboBox { background: #252a33; color: #e8e2d5; border: 1px solid #3b424e;"
+        " border-radius: 6px; padding: 6px; }"
+        "QComboBox QAbstractItemView { background: #252a33; color: #e8e2d5; }"));
+
     auto* reviewDepthLabel = new QLabel(QStringLiteral("Analysis depth"), panel);
     reviewDepthLabel->setStyleSheet(QStringLiteral("color: #9da5b2; font-size: 11px;"));
     reviewDepth_ = new QComboBox(panel);
-    reviewDepth_->addItem(QStringLiteral("Depth 10 — quick"), 10);
-    reviewDepth_->addItem(QStringLiteral("Depth 12 — standard"), 12);
-    reviewDepth_->addItem(QStringLiteral("Depth 14 — deeper"), 14);
-    reviewDepth_->setCurrentIndex(1);
+    auto updateReviewDepths = [this](int) {
+        const int previousDepth = reviewDepth_->currentData().toInt();
+        const bool deep = reviewEngine_->currentData().toString() == QStringLiteral("stockfish19");
+        reviewDepth_->clear();
+        if (deep) {
+            reviewDepth_->addItem(QStringLiteral("Depth 12 — quick"), 12);
+            reviewDepth_->addItem(QStringLiteral("Depth 14 — standard"), 14);
+            reviewDepth_->addItem(QStringLiteral("Depth 16 — deeper"), 16);
+        } else {
+            reviewDepth_->addItem(QStringLiteral("Depth 8 — quick"), 8);
+            reviewDepth_->addItem(QStringLiteral("Depth 10 — standard"), 10);
+            reviewDepth_->addItem(QStringLiteral("Depth 12 — deeper"), 12);
+        }
+        const int oldIndex = reviewDepth_->findData(previousDepth);
+        reviewDepth_->setCurrentIndex(oldIndex >= 0 ? oldIndex : 1);
+    };
+    updateReviewDepths(0);
+    QObject::connect(reviewEngine_, qOverload<int>(&QComboBox::currentIndexChanged),
+                     this, updateReviewDepths);
     reviewDepth_->setStyleSheet(QStringLiteral(
         "QComboBox { background: #252a33; color: #e8e2d5; border: 1px solid #3b424e;"
         " border-radius: 6px; padding: 6px; }"
@@ -469,6 +495,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     panelLayout->addWidget(explanationCaption);
     panelLayout->addWidget(explanationLabel_);
     panelLayout->addWidget(reviewCaption);
+    panelLayout->addWidget(reviewEngineLabel);
+    panelLayout->addWidget(reviewEngine_);
     panelLayout->addWidget(reviewDepthLabel);
     panelLayout->addWidget(reviewDepth_);
     panelLayout->addWidget(reviewButton_);
@@ -513,40 +541,49 @@ void MainWindow::startGameReview() {
     }
 
     const int depth = reviewDepth_->currentData().toInt();
+    const bool useStockfish = reviewEngine_->currentData().toString() == QStringLiteral("stockfish19");
+    const UciEngineKind engineKind = useStockfish
+        ? UciEngineKind::Stockfish19 : UciEngineKind::Mite;
+    const QString engineName = useStockfish ? QStringLiteral("Stockfish 19")
+                                            : QStringLiteral("Mite");
+    const QString engineSettingKey = useStockfish
+        ? QStringLiteral("engines/stockfish19Path") : QStringLiteral("engines/mitePath");
 #ifdef Q_OS_WIN
-    const QString bundledEnginePath =
-        QCoreApplication::applicationDirPath() + QStringLiteral("/stockfish/stockfish.exe");
+    const QString bundledEnginePath = QCoreApplication::applicationDirPath() +
+        (useStockfish ? QStringLiteral("/stockfish/stockfish.exe")
+                      : QStringLiteral("/mite/Mite.exe"));
+    const QString fileFilter = QStringLiteral("Windows executable (*.exe);;All files (*.*)");
 #else
-    const QString bundledEnginePath =
-        QCoreApplication::applicationDirPath() + QStringLiteral("/stockfish/stockfish");
+    const QString bundledEnginePath = QCoreApplication::applicationDirPath() +
+        (useStockfish ? QStringLiteral("/stockfish/stockfish")
+                      : QStringLiteral("/mite/Mite"));
+    const QString fileFilter = QStringLiteral("All files (*)");
 #endif
     QSettings settings(QStringLiteral("MyChess"), QStringLiteral("MyChess"));
-    QString stockfishPath = settings.value(
-        QStringLiteral("engines/stockfish19Path"), bundledEnginePath).toString();
+    QString selectedEnginePath = settings.value(engineSettingKey, bundledEnginePath).toString();
 
-    if (!QFileInfo::exists(stockfishPath)) {
+    if (!QFileInfo::exists(selectedEnginePath)) {
         QMessageBox setup(this);
         setup.setIcon(QMessageBox::Information);
-        setup.setWindowTitle(QStringLiteral("Stockfish 19 is not installed"));
-        setup.setText(QStringLiteral("Game Review now uses Stockfish 19."));
+        setup.setWindowTitle(QStringLiteral("%1 is not installed").arg(engineName));
+        setup.setText(useStockfish
+            ? QStringLiteral("Deep Review requires Stockfish 19.")
+            : QStringLiteral("Lite Review requires the compact Mite engine."));
         setup.setInformativeText(
-            QStringLiteral("Download the optional MyChess-Stockfish19-Windows-x64 add-on "
-                           "and extract it into the same folder as MyChess.exe.\n\n"
-                           "Expected location: %1\n\n"
-                           "You can also locate an existing Stockfish 19 executable.")
-                .arg(bundledEnginePath));
+            QStringLiteral("Expected location: %1\n\n"
+                           "You can also locate an existing %2 executable.")
+                .arg(bundledEnginePath, engineName));
         auto* locateButton = setup.addButton(
-            QStringLiteral("Locate Stockfish 19..."), QMessageBox::AcceptRole);
+            QStringLiteral("Locate %1...").arg(engineName), QMessageBox::AcceptRole);
         setup.addButton(QMessageBox::Cancel);
         setup.exec();
         if (setup.clickedButton() != locateButton) return;
 
-        stockfishPath = QFileDialog::getOpenFileName(
-            this, QStringLiteral("Select Stockfish 19"),
-            QCoreApplication::applicationDirPath(),
-            QStringLiteral("Stockfish executable (stockfish.exe);;Executable files (*.exe);;All files (*.*)"));
-        if (stockfishPath.isEmpty()) return;
-        settings.setValue(QStringLiteral("engines/stockfish19Path"), stockfishPath);
+        selectedEnginePath = QFileDialog::getOpenFileName(
+            this, QStringLiteral("Select %1").arg(engineName),
+            QCoreApplication::applicationDirPath(), fileFilter);
+        if (selectedEnginePath.isEmpty()) return;
+        settings.setValue(engineSettingKey, selectedEnginePath);
     }
 
     const std::filesystem::path openingsDirectory =
@@ -580,7 +617,9 @@ void MainWindow::startGameReview() {
 
     auto* headingStack = new QVBoxLayout();
     headingStack->setSpacing(3);
-    auto* eyebrow = new QLabel(QStringLiteral("STOCKFISH 19  /  POST-GAME ANALYSIS"), hero);
+    auto* eyebrow = new QLabel(useStockfish
+        ? QStringLiteral("STOCKFISH 19  /  DEEP REVIEW")
+        : QStringLiteral("MITE  /  LITE REVIEW"), hero);
     eyebrow->setStyleSheet(QStringLiteral(
         "color: #91b86e; font-size: 9px; font-weight: 800; letter-spacing: 1.8px;"));
     auto* heading = new QLabel(QStringLiteral("Game review"), hero);
@@ -598,7 +637,7 @@ void MainWindow::startGameReview() {
     headingStack->addWidget(subheading);
     heroLayout->addLayout(headingStack, 1);
 
-    auto* depthChip = new QLabel(QStringLiteral("ENGINE DEPTH  %1").arg(depth), hero);
+    auto* depthChip = new QLabel(QStringLiteral("%1  ·  DEPTH %2").arg(engineName.toUpper(), QString::number(depth)), hero);
     depthChip->setAlignment(Qt::AlignCenter);
     depthChip->setStyleSheet(QStringLiteral(
         "color: #c7d5e4; background: #2b3744; border: 1px solid #435365;"
@@ -757,13 +796,13 @@ void MainWindow::startGameReview() {
     reviewButton_->setEnabled(false);
 
     QThread* worker = QThread::create(
-        [this, positions, moves, depth, openingsDirectory, stockfishPath,
+        [this, positions, moves, depth, openingsDirectory, selectedEnginePath, engineKind, engineName,
          progressTextPointer, progressPointer, dialogPointer,
          openingValuePointer, pliesValuePointer, whiteValuePointer,
          blackValuePointer, nodesValuePointer, graphPointer,
          tablePointer, countsPointer, disclaimerPointer] {
             GameReview analyzer;
-            StockfishUciEngine stockfish(stockfishPath);
+            UciChessEngine analysisEngine(selectedEnginePath, engineKind);
             const GameReviewReport report = analyzer.analyze(
                 positions, moves, depth, openingsDirectory,
                 [this, progressTextPointer, progressPointer](
@@ -782,10 +821,10 @@ void MainWindow::startGameReview() {
                             }
                         }, Qt::QueuedConnection);
                 },
-                [&stockfish](const Position& position, int requestedDepth) {
-                    return stockfish.search(position, requestedDepth);
+                [&analysisEngine](const Position& position, int requestedDepth) {
+                    return analysisEngine.search(position, requestedDepth);
                 },
-                "Stockfish 19");
+                engineName.toStdString());
 
             QMetaObject::invokeMethod(this,
                 [this, report, positions, dialogPointer, progressTextPointer, progressPointer,
@@ -936,9 +975,10 @@ void MainWindow::startGameReview() {
                     }
 
                     QString note = QStringLiteral(
-                        "Stockfish 19 performed this game analysis. IMPERION remains the independent "
+                        "%1 performed this game analysis. IMPERION remains the independent "
                         "engine that plays against you. Expected-points precision is an approximation, "
-                        "not Chess.com's proprietary CAPS2 accuracy score.");
+                        "not Chess.com's proprietary CAPS2 accuracy score.")
+                            .arg(QString::fromStdString(report.engineName));
                     if (!report.warning.empty()) {
                         note += QStringLiteral("  ") + QString::fromStdString(report.warning);
                     }

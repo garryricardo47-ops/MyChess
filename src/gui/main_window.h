@@ -22,6 +22,7 @@ private:
     QLabel* statusLabel_{nullptr};
     QLabel* explanationLabel_{nullptr};
     QListWidget* moveList_{nullptr};
+    QComboBox* reviewEngine_{nullptr};
     QComboBox* reviewDepth_{nullptr};
     QPushButton* reviewButton_{nullptr};
     bool reviewRunning_{false};

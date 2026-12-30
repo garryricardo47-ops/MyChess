@@ -8,21 +8,24 @@
 
 namespace mychess::gui {
 
-/// Synchronous UCI client. Construct and use it on the worker thread that
-/// performs Game Review; its process and transposition table are reused.
-class StockfishUciEngine final {
-public:
-    explicit StockfishUciEngine(QString executablePath);
-    ~StockfishUciEngine();
+enum class UciEngineKind { Mite, Stockfish19 };
 
-    StockfishUciEngine(const StockfishUciEngine&) = delete;
-    StockfishUciEngine& operator=(const StockfishUciEngine&) = delete;
+/// Synchronous UCI client. Construct and use it on the review worker thread.
+/// One process is kept alive for the whole review so its hash table can be reused.
+class UciChessEngine final {
+public:
+    UciChessEngine(QString executablePath, UciEngineKind kind);
+    ~UciChessEngine();
+
+    UciChessEngine(const UciChessEngine&) = delete;
+    UciChessEngine& operator=(const UciChessEngine&) = delete;
 
     [[nodiscard]] imperion::SearchResult search(const Position& position, int depth);
 
 private:
     QString executablePath_;
     QString engineName_;
+    UciEngineKind kind_;
     QProcess process_;
     QByteArray outputBuffer_;
     bool initialized_{false};
