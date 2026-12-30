@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
     }
 
     std::cout << "IMPERION Chess Engine v0.2.0\n"
-              << "Independent alpha-beta search is available with --search <depth 1..8>.\n\n";
+              << "Independent alpha-beta search is available with --search <depth 1..12>.\n\n";
     std::cout << position.toAscii();
     std::cout << "Legal moves from start: " << position.legalMoves().size() << '\n';
     std::cout << "Run with --perft <depth> to benchmark move generation.\n";

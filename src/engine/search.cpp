@@ -348,7 +348,7 @@ SearchResult Search::findBestMove(const mychess::Position& position, int depth) 
     killers_ = {};
     history_ = {};
     pvLength_ = {};
-    table_ = {};
+    std::fill(table_.begin(), table_.end(), TableEntry{});
 
     if (position.legalMoves().empty()) return result;
 

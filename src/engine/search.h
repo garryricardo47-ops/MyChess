@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace imperion {
 
@@ -41,7 +42,7 @@ private:
         Bound bound{Bound::None};
     };
 
-    std::array<TableEntry, TableSize> table_{};
+    std::vector<TableEntry> table_{TableSize};
     std::array<std::array<mychess::Move, 2>, MaxPly> killers_{};
     std::array<std::array<std::array<int, 64>, 64>, 2> history_{};
     std::array<std::array<mychess::Move, MaxPly>, MaxPly> pvTable_{};

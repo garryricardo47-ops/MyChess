@@ -20,7 +20,7 @@ The engine now includes:
 - Material, bishop-pair, pawn-structure, passed-pawn, rook-file, and piece-square evaluation.
 - A principal variation and node counter for search inspection.
 
-This is an early search engine, not a claim of grandmaster strength. Transposition tables, quiescence search, stronger evaluation, time management, UCI, and extensive tactical testing remain future work.
+This is an early search engine, not a claim of grandmaster strength. Time management, UCI, stronger positional understanding, and extensive tactical testing remain future work.
 
 Run a search from the initial position:
 
