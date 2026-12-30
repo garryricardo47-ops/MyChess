@@ -110,7 +110,7 @@ QIcon classificationIcon(MoveClassification classification) {
         gem.lineTo(24.0, 39.0);
         gem.lineTo(12.0, 20.0);
         gem.closeSubpath();
-        painter.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundJoin));
+        painter.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::SquareCap, Qt::RoundJoin));
         painter.drawPath(gem);
 
         QPainterPath facet;
@@ -217,7 +217,7 @@ QIcon classificationIcon(MoveClassification classification) {
         // Caution triangle and a deliberately prominent exclamation mark.
         QPolygonF warning;
         warning << QPointF(24.0, 8.0) << QPointF(40.0, 37.0) << QPointF(8.0, 37.0);
-        painter.setPen(QPen(color, 2.5, Qt::SolidLine, Qt::RoundJoin));
+        painter.setPen(QPen(color, 2.5, Qt::SolidLine, Qt::SquareCap, Qt::RoundJoin));
         painter.setBrush(surface);
         painter.drawPolygon(warning);
         painter.setPen(QPen(color, 3.0, Qt::SolidLine, Qt::RoundCap));
@@ -234,7 +234,7 @@ QIcon classificationIcon(MoveClassification classification) {
         diamond.lineTo(24.0, 40.0);
         diamond.lineTo(9.0, 24.0);
         diamond.closeSubpath();
-        painter.setPen(QPen(color, 2.2, Qt::SolidLine, Qt::RoundJoin));
+        painter.setPen(QPen(color, 2.2, Qt::SolidLine, Qt::SquareCap, Qt::RoundJoin));
         painter.drawPath(diamond);
         QFont font = painter.font();
         font.setBold(true);
