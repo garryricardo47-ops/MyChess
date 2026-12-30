@@ -1,0 +1,21 @@
+Stockfish 19
+============
+
+The optional game-review engine distributed with MyChess is the unmodified
+Stockfish 19 Windows x86-64 universal binary.
+
+Upstream project:
+https://github.com/official-stockfish/Stockfish
+
+Exact corresponding source release:
+https://github.com/official-stockfish/Stockfish/tree/sf_19
+
+Official binary asset:
+https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-windows-x86-64-universal.zip
+
+License: GNU General Public License, version 3 (GPL-3.0-only).
+The full license is provided in COPYING.txt. The corresponding upstream source
+is available from the exact sf_19 tag linked above.
+
+MyChess does not modify Stockfish. IMPERION remains a separate chess engine
+and is still the only engine used to play against the user.

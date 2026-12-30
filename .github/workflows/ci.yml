@@ -77,3 +77,47 @@ jobs:
             **/*.ilk
             **/*.exp
           retention-days: 30
+
+  package-stockfish19-windows:
+    name: Package optional Stockfish 19 engine
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Download and verify official Stockfish 19
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archive = Join-Path $env:RUNNER_TEMP "stockfish-19-windows-x86-64-universal.zip"
+          $url = "https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-windows-x86-64-universal.zip"
+          $expectedSha256 = "3c8bf1f9ea66a09350a40df4f632288285ac206d99f33ab5842c408fc30b48a7"
+
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actualSha256 = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "Stockfish archive SHA-256 mismatch. Expected $expectedSha256 but got $actualSha256."
+          }
+
+          $extractDir = Join-Path $env:RUNNER_TEMP "stockfish-19-extracted"
+          Expand-Archive -Path $archive -DestinationPath $extractDir -Force
+          $engine = Get-ChildItem -Path $extractDir -Filter "*.exe" -File -Recurse |
+            Where-Object { $_.Name -match "stockfish" } |
+            Select-Object -First 1
+          if (-not $engine) {
+            throw "The official Stockfish archive did not contain a Stockfish Windows executable."
+          }
+
+          $packageDir = "stockfish-package/stockfish"
+          New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
+          Copy-Item -Path $engine.FullName -Destination (Join-Path $packageDir "stockfish.exe")
+          Copy-Item -Path "licenses/stockfish-19/COPYING.txt" -Destination (Join-Path $packageDir "COPYING.txt")
+          Copy-Item -Path "licenses/stockfish-19/NOTICE.txt" -Destination (Join-Path $packageDir "NOTICE.txt")
+          Write-Host "Prepared verified Stockfish 19 executable: $($engine.Length) bytes"
+      - name: Upload optional Stockfish 19 engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyChess-Stockfish19-Windows-x64
+          path: stockfish-package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

@@ -8,7 +8,7 @@ The Qt 6 desktop app includes a custom 8×8 board, original Staunton-inspired ve
 
 The visual direction takes inspiration from the clean, readable presentation of popular online chess interfaces. MyChess uses its own original piece drawings and styling rather than copying proprietary artwork.
 
-The move-explanation panel gives immediate board-event context. After a game, **Review game** runs IMPERION analysis on every played move and creates a move-by-move report with Brilliant, Great, Tricky, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, and Blunder labels. The report includes the best alternative, evaluation change, estimated expected-points loss, and a per-side precision summary.
+The move-explanation panel gives immediate board-event context. After a game, **Review game** uses the optional Stockfish 19 engine to analyze every played move and creates a move-by-move report with Brilliant, Great, Tricky, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, and Blunder labels. The report includes the best alternative, evaluation change, estimated expected-points loss, and a per-side precision summary.
 
 ## IMPERION engine status
 
@@ -19,7 +19,7 @@ The engine now includes:
 - Move ordering using transposition-table moves, MVV-LVA-style capture scores, promotions, killer moves, and history heuristics.
 - Material, bishop-pair, pawn-structure, passed-pawn, rook-file, and piece-square evaluation.
 - A principal variation and node counter for search inspection.
-- A Game Review analyzer that compares each played move with IMPERION's best continuation.
+- A Game Review analyzer that accepts an independent UCI search provider; the Windows desktop app uses Stockfish 19 for post-game analysis.
 - Expected-points-based move categories following Chess.com's published cutoffs, with special rules for Brilliant, Great, Tricky, and Miss.
 - SAN move notation and opening-theory recognition using the CC0 Lichess chess-openings dataset.
 
@@ -34,7 +34,7 @@ The output includes the selected move, score in centipawns, completed depth, sea
     .\\build\\Release\\MyChessEngine.exe --search 5 --fen "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
     .\\build\\Release\\MyChessEngine.exe --perft 3 --fen "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
 
-The Qt app can also play Black: enable **Play against IMPERION** in the side panel. Search runs off the UI thread, and the selected move is checked against the current legal move list before it is played.
+The Qt app can also play Black: enable **Play against IMPERION** in the side panel. Search runs off the UI thread, and the selected move is checked against the current legal move list before it is played. Stockfish 19 is used only for post-game review; it never chooses moves for the IMPERION opponent.
 
 ## Build
 
@@ -58,8 +58,8 @@ Expected starting-position perft depth 3: 8902 nodes.
 ## Project layout
 
     src/core/    Chess rules and position representation
-    src/engine/  IMPERION search, game review, and engine executable
-    src/gui/     Qt desktop interface and board rendering
+    src/engine/  IMPERION search, engine-independent game review, and engine executable
+    src/gui/     Qt desktop interface, Stockfish UCI adapter, and board rendering
     tests/       Automated tests
 
 ## Roadmap
@@ -73,6 +73,8 @@ Expected starting-position perft depth 3: 8902 nodes.
 - [x] IMPERION integration as a GUI opponent (initial depth-limited mode)
 - [ ] UCI protocol and arbitrary-position input
 - [x] Engine-backed move review and move classifications
+- [x] Stockfish 19 UCI adapter for post-game analysis; IMPERION remains the playing engine
+- [x] Optional Stockfish download package to keep the main Windows download smaller
 - [x] Opening-theory recognition using a CC0 opening-name database
 - [ ] Interactive retry mode and evaluation graph
 - [ ] Engine-backed deeper tactical explanations
