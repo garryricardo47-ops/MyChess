@@ -142,6 +142,24 @@ jobs:
             $readyTask = $stockfishProcess.StandardOutput.ReadLineAsync()
           }
           if (-not $ready) { throw "Stockfish did not answer the UCI isready command." }
+
+          $stockfishProcess.StandardInput.WriteLine("position startpos")
+          $stockfishProcess.StandardInput.WriteLine("go depth 1")
+          $stockfishProcess.StandardInput.Flush()
+          $bestMove = ""
+          $searchTimer = [System.Diagnostics.Stopwatch]::StartNew()
+          while ([string]::IsNullOrEmpty($bestMove) -and $searchTimer.Elapsed.TotalSeconds -lt 30) {
+            $searchTask = $stockfishProcess.StandardOutput.ReadLineAsync()
+            if (-not $searchTask.Wait(30000)) { throw "Stockfish depth-1 search timed out." }
+            $line = $searchTask.Result
+            if ($line -eq $null) { throw "Stockfish exited during the depth-1 search." }
+            if ($line.StartsWith("bestmove ")) { $bestMove = $line }
+          }
+          if ($bestMove -notmatch "^bestmove [a-h][1-8][a-h][1-8][qrbn]?$") {
+            throw "Stockfish returned an invalid UCI bestmove line: $bestMove"
+          }
+          Write-Host "Stockfish 19 UCI smoke test passed: $bestMove"
+
           $stockfishProcess.StandardInput.WriteLine("quit")
           $stockfishProcess.StandardInput.Flush()
           if (-not $stockfishProcess.WaitForExit(3000)) {
