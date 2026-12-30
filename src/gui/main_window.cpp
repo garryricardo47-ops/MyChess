@@ -5,6 +5,7 @@
 
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QColor>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -32,6 +33,10 @@
 #include <vector>
 
 namespace mychess::gui {
+
+using imperion::GameReview;
+using imperion::MoveClassification;
+using imperion::MoveReview;
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle(QStringLiteral("MyChess — IMPERION"));
@@ -176,8 +181,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             }
         });
 }
-
-} // namespace mychess::gui
 
 
 MainWindow::~MainWindow() {
@@ -441,3 +444,5 @@ void MainWindow::startGameReview() {
     dialog.exec();
 }
 
+
+} // namespace mychess::gui

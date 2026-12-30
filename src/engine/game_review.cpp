@@ -199,18 +199,12 @@ bool moveGivesCheck(const mychess::Position& before, const mychess::Move& move) 
     return after.makeMove(move) && after.inCheck(after.sideToMove());
 }
 
-bool createsTacticalThreat(const mychess::Position& before,
-                           const mychess::Position& after,
-                           mychess::Color mover,
-                           const mychess::Move& played,
-                           const mychess::Move& bestMove) {
-    const bool playedCheck = after.inCheck(after.sideToMove());
-    const bool bestCheck = moveGivesCheck(before, bestMove);
-    if (playedCheck && !bestCheck) return true;
-
+int newlyAttackedValuablePieceCount(const mychess::Position& before,
+                                      const mychess::Position& after,
+                                      mychess::Color mover) {
     const mychess::Color enemy =
         mover == mychess::Color::White ? mychess::Color::Black : mychess::Color::White;
-    int newlyAttackedValuablePieces = 0;
+    int count = 0;
     for (const mychess::PieceType type : {
              mychess::PieceType::Knight, mychess::PieceType::Bishop,
              mychess::PieceType::Rook, mychess::PieceType::Queen}) {
@@ -219,12 +213,27 @@ bool createsTacticalThreat(const mychess::Position& before,
             const mychess::Square square = mychess::popLeastSignificantBit(pieces);
             if (after.isSquareAttacked(square, mover) &&
                 !before.isSquareAttacked(square, mover)) {
-                ++newlyAttackedValuablePieces;
+                ++count;
             }
         }
     }
-    (void)played;
-    return newlyAttackedValuablePieces >= 2;
+    return count;
+}
+
+bool createsTacticalThreat(const mychess::Position& before,
+                           const mychess::Position& after,
+                           mychess::Color mover,
+                           const mychess::Move& bestMove) {
+    const bool playedCheck = after.inCheck(after.sideToMove());
+    mychess::Position bestAfter = before;
+    const bool bestMoveApplied = bestAfter.makeMove(bestMove);
+    const bool bestCheck = bestMoveApplied && bestAfter.inCheck(bestAfter.sideToMove());
+    if (playedCheck && !bestCheck) return true;
+
+    const int playedThreats = newlyAttackedValuablePieceCount(before, after, mover);
+    const int bestThreats = bestMoveApplied
+        ? newlyAttackedValuablePieceCount(before, bestAfter, mover) : 0;
+    return playedThreats >= 2 && bestThreats < 2;
 }
 
 bool isImmediatePieceSacrifice(const mychess::Position& before,
@@ -233,12 +242,11 @@ bool isImmediatePieceSacrifice(const mychess::Position& before,
                                const SearchResult& opponentReply) {
     const char sacrificedPiece = before.pieceAt(played.from);
     const int value = pieceValue(sacrificedPiece);
-    if (value < MaterialValue[1] || !opponentReply.hasMove ||
-        opponentReply.principalVariationLength == 0) {
+    if (value < MaterialValue[1] || !opponentReply.hasMove) {
         return false;
     }
 
-    const mychess::Move reply = opponentReply.principalVariation[0];
+    const mychess::Move reply = opponentReply.bestMove;
     return reply.to == played.to && after.pieceAt(reply.to) == sacrificedPiece &&
            isCapture(after, reply);
 }
@@ -393,8 +401,7 @@ GameReviewReport GameReview::analyze(
         }
 
         Search playedSearch;
-        const int replyDepth = std::max(1, depth - 1);
-        const SearchResult reply = playedSearch.findBestMove(after, replyDepth);
+        const SearchResult reply = playedSearch.findBestMove(after, depth);
         const int playedScore = scoreAfterMoveForMover(after, reply);
         const double bestPoints = expectedPointsFromCentipawns(best.scoreCp);
         const double playedPoints = expectedPointsFromCentipawns(playedScore);
@@ -403,7 +410,9 @@ GameReviewReport GameReview::analyze(
         MoveClassification classification = classifyExpectedPointsLoss(loss);
         const bool nearBest = loss < 0.02;
         const bool tacticalThreat = createsTacticalThreat(
-            before, after, mover, moves[index], best.bestMove);
+            before, after, mover, best.bestMove);
+        const double beforePoints = index == 0
+            ? 0.5 : 1.0 - report.moves.back().playedExpectedPoints;
         const bool sacrifice = isImmediatePieceSacrifice(
             before, after, moves[index], reply);
 
@@ -413,8 +422,9 @@ GameReviewReport GameReview::analyze(
         } else if (nearBest && sacrifice && playedPoints >= 0.35 && bestPoints < 0.88) {
             classification = MoveClassification::Brilliant;
         } else if (nearBest &&
-                   ((bestPoints < 0.35 && playedPoints >= 0.50) ||
-                    (bestPoints < 0.55 && playedPoints >= 0.70))) {
+                   ((beforePoints < 0.35 && playedPoints >= 0.50) ||
+                    (beforePoints >= 0.45 && beforePoints <= 0.55 &&
+                     playedPoints >= 0.70))) {
             classification = MoveClassification::Great;
         } else if (loss >= 0.02 && loss < 0.10 && tacticalThreat) {
             classification = MoveClassification::Tricky;
