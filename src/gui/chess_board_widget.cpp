@@ -5,6 +5,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QCoreApplication>
+#include <QApplication>
 #include <QDir>
 #include <QPainterPath>
 #include <QPolygonF>
@@ -199,6 +200,13 @@ QString ChessBoardWidget::explainMove(const Move& move, char movingPiece,
 }
 
 void ChessBoardWidget::playSelectedMove(Square destination) {
+    for (const BoardArrow& arrow : arrows_) {
+        drawArrow(painter, arrow.from, arrow.to, arrow.color);
+    }
+    if (drawingArrow_ && arrowStart_ < 64 && arrowPreview_ < 64) {
+        drawArrow(painter, arrowStart_, arrowPreview_, arrowColor_, true);
+    }
+
     for (const Move move : selectedMoves_) {
         if (move.to == destination) {
             Move chosen = move;
@@ -263,6 +271,18 @@ void ChessBoardWidget::mousePressEvent(QMouseEvent* event) {
         return;
     }
 
+    const char clickedPiece = position_.pieceAt(clicked);
+    if (clickedPiece != '.' &&
+        isWhitePiece(clickedPiece) == (position_.sideToMove() == Color::White)) {
+        selectSquare(clicked);
+        dragStart_ = clicked;
+        dragPosition_ = event->position();
+        draggingPiece_ = false;
+        dragMoved_ = false;
+        event->accept();
+        return;
+    }
+
     if (selectedSquare_ < 64) {
         for (const Move move : selectedMoves_) {
             if (move.to == clicked) {
@@ -278,6 +298,14 @@ void ChessBoardWidget::mousePressEvent(QMouseEvent* event) {
 void ChessBoardWidget::mouseMoveEvent(QMouseEvent* event) {
     if (drawingArrow_) {
         arrowPreview_ = squareAt(event->position());
+        update();
+        event->accept();
+        return;
+    }
+    if (dragStart_ < 64 && (event->buttons() & Qt::LeftButton)) {
+        dragPosition_ = event->position();
+        draggingPiece_ = true;
+        dragMoved_ = true;
         update();
         event->accept();
         return;
@@ -304,6 +332,21 @@ void ChessBoardWidget::mouseReleaseEvent(QMouseEvent* event) {
         drawingArrow_ = false;
         arrowStart_ = 64;
         arrowPreview_ = 64;
+        update();
+        event->accept();
+        return;
+    }
+    if (event->button() == Qt::LeftButton && dragStart_ < 64) {
+        const Square destination = squareAt(event->position());
+        const bool moved = dragMoved_;
+        draggingPiece_ = false;
+        dragMoved_ = false;
+        dragStart_ = 64;
+        if (moved && destination < 64 && destination != selectedSquare_) {
+            playSelectedMove(destination);
+        } else if (moved) {
+            selectSquare(64);
+        }
         update();
         event->accept();
         return;
@@ -515,7 +558,7 @@ void ChessBoardWidget::paintEvent(QPaintEvent* event) {
             }
 
             const char piece = position_.pieceAt(square);
-            if (piece != '.') {
+            if (piece != '.' && !(draggingPiece_ && square == dragStart_)) {
                 drawPiece(painter, cellRect.adjusted(cell * 0.055, cell * 0.035,
                                                      -cell * 0.055, -cell * 0.035), piece);
             }
@@ -536,6 +579,20 @@ void ChessBoardWidget::paintEvent(QPaintEvent* event) {
             painter.setPen(QPen(moveDot, std::max<qreal>(3.0, cell * 0.07)));
             painter.drawEllipse(target.adjusted(cell * 0.08, cell * 0.08,
                                                  -cell * 0.08, -cell * 0.08));
+        }
+    }
+
+    if (draggingPiece_ && dragStart_ < 64) {
+        const char piece = position_.pieceAt(dragStart_);
+        const auto neo = neoPieces_.constFind(piece);
+        const qreal side = cell * 0.96;
+        const QRectF target(dragPosition_.x() - side / 2.0,
+                            dragPosition_.y() - side / 2.0, side, side);
+        if (neo != neoPieces_.cend() && !neo->isNull()) {
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            painter.drawPixmap(target, *neo, neo->rect());
+        } else {
+            drawPiece(painter, target, piece);
         }
     }
 

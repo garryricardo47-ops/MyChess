@@ -63,11 +63,17 @@ jobs:
       - name: Build Windows desktop application
         run: cmake --build build-gui --config Release --parallel
       - name: Deploy Qt runtime libraries
-        run: '& "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime "build-gui\Release\MyChess.exe"'
+        run: '& "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime --no-translations --no-opengl-sw --no-system-d3d-compiler "build-gui\Release\MyChess.exe"'
       - name: Upload playable Windows build
         uses: actions/upload-artifact@v4
         with:
           name: MyChess-Windows-x64
           path: build-gui/Release/
           if-no-files-found: error
+          compression-level: 9
+          overwrite: true
+          exclude: |
+            **/*.pdb
+            **/*.ilk
+            **/*.exp
           retention-days: 30

@@ -43,6 +43,10 @@ private:
     Square arrowPreview_{64};
     QColor arrowColor_{QStringLiteral("#28a745")};
     bool drawingArrow_{false};
+    Square dragStart_{64};
+    QPointF dragPosition_{};
+    bool draggingPiece_{false};
+    bool dragMoved_{false};
 
     Position position_{Position::startingPosition()};
     Square selectedSquare_{64};
