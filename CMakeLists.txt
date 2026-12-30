@@ -20,12 +20,16 @@ add_library(mychess_core src/core/board.cpp src/core/position.cpp)
 target_include_directories(mychess_core PUBLIC src)
 target_link_libraries(mychess_core PUBLIC mychess_options)
 
-add_library(imperion_search src/engine/search.cpp)
+add_library(imperion_search src/engine/search.cpp src/engine/game_review.cpp)
 target_include_directories(imperion_search PUBLIC src)
 target_link_libraries(imperion_search PUBLIC mychess_core mychess_options)
 
 add_executable(MyChessEngine src/engine/main.cpp)
 target_link_libraries(MyChessEngine PRIVATE imperion_search mychess_core mychess_options)
+add_custom_command(TARGET MyChessEngine POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:MyChessEngine>/assets
+    COMMENT "Copying IMPERION opening data and assets")
 
 if(MYCHESS_BUILD_GUI)
     find_package(Qt6 QUIET COMPONENTS Widgets)
@@ -75,5 +79,11 @@ if(MYCHESS_BUILD_TESTS)
         add_executable(imperion_search_tests tests/engine/search_tests.cpp)
         target_link_libraries(imperion_search_tests PRIVATE imperion_search mychess_core mychess_options)
         add_test(NAME imperion.search COMMAND imperion_search_tests)
+
+        add_executable(imperion_game_review_tests tests/engine/game_review_tests.cpp)
+        target_link_libraries(imperion_game_review_tests PRIVATE imperion_search mychess_core mychess_options)
+        target_compile_definitions(imperion_game_review_tests PRIVATE
+            "IMPERION_TEST_OPENINGS_DIR=\"${CMAKE_SOURCE_DIR}/assets/openings\"")
+        add_test(NAME imperion.game_review COMMAND imperion_game_review_tests)
     endif()
 endif()

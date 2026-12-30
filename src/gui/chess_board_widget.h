@@ -14,6 +14,7 @@
 
 #include <functional>
 #include <cstdint>
+#include <vector>
 
 class QPainter;
 class QMouseEvent;
@@ -28,6 +29,8 @@ public:
 
     void resetGame();
     void setEngineOpponentEnabled(bool enabled);
+    [[nodiscard]] std::vector<Position> positionHistory() const;
+    [[nodiscard]] std::vector<Move> playedMoves() const;
 
     using GameChangedCallback =
         std::function<void(const QStringList& moves, const QString& status,
@@ -53,6 +56,8 @@ private:
     bool dragMoved_{false};
 
     Position position_{Position::startingPosition()};
+    std::vector<Position> positionHistory_{Position::startingPosition()};
+    std::vector<Move> playedMoves_{};
     Square selectedSquare_{64};
     MoveList selectedMoves_{};
     QStringList moveHistory_{};

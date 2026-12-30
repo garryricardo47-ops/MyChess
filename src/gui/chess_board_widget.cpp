@@ -92,11 +92,22 @@ void ChessBoardWidget::setGameChangedCallback(GameChangedCallback callback) {
     notifyGameChanged();
 }
 
+std::vector<Position> ChessBoardWidget::positionHistory() const {
+    return positionHistory_;
+}
+
+std::vector<Move> ChessBoardWidget::playedMoves() const {
+    return playedMoves_;
+}
+
 void ChessBoardWidget::resetGame() {
     ++positionRevision_;
     ++engineRequestId_;
     engineThinking_ = false;
     position_ = Position::startingPosition();
+    positionHistory_.clear();
+    positionHistory_.push_back(position_);
+    playedMoves_.clear();
     selectedSquare_ = 64;
     selectedMoves_ = MoveList{};
     arrows_.clear();
@@ -246,6 +257,8 @@ void ChessBoardWidget::applyMove(const Move& move) {
     }
 
     if (!position_.makeMove(move)) return;
+    playedMoves_.push_back(move);
+    positionHistory_.push_back(position_);
     ++positionRevision_;
 
     const bool givesCheck = position_.inCheck(position_.sideToMove());

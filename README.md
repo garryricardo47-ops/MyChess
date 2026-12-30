@@ -8,7 +8,7 @@ The Qt 6 desktop app includes a custom 8×8 board, original Staunton-inspired ve
 
 The visual direction takes inspiration from the clean, readable presentation of popular online chess interfaces. MyChess uses its own original piece drawings and styling rather than copying proprietary artwork.
 
-Move explanations are currently generated from move type and immediate board events. They are educational descriptions, not engine evaluations.
+The move-explanation panel gives immediate board-event context. After a game, **Review game** runs IMPERION analysis on every played move and creates a move-by-move report with Brilliant, Great, Tricky, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, and Blunder labels. The report includes the best alternative, evaluation change, estimated expected-points loss, and a per-side precision summary.
 
 ## IMPERION engine status
 
@@ -19,8 +19,11 @@ The engine now includes:
 - Move ordering using transposition-table moves, MVV-LVA-style capture scores, promotions, killer moves, and history heuristics.
 - Material, bishop-pair, pawn-structure, passed-pawn, rook-file, and piece-square evaluation.
 - A principal variation and node counter for search inspection.
+- A Game Review analyzer that compares each played move with IMPERION's best continuation.
+- Expected-points-based move categories following Chess.com's published cutoffs, with special rules for Brilliant, Great, Tricky, and Miss.
+- SAN move notation and opening-theory recognition using the CC0 Lichess chess-openings dataset.
 
-This is an early search engine, not a claim of grandmaster strength. Time management, FEN/UCI input, deeper endgame and king-safety evaluation, and extensive tactical testing remain future work.
+This is an early search engine, not a claim of grandmaster strength. This remains an early search engine, not a claim of grandmaster strength. IMPERION's expected-points conversion is a documented logistic approximation: Chess.com's rating-dependent conversion and CAPS2 accuracy formula are not fully public, so the report is inspired by Chess.com Game Review rather than numerically identical. Search time controls, deeper endgame and king-safety evaluation, and a larger tactical test suite remain future work.
 
 Run a search from the initial position:
 
@@ -55,7 +58,7 @@ Expected starting-position perft depth 3: 8902 nodes.
 ## Project layout
 
     src/core/    Chess rules and position representation
-    src/engine/  IMPERION search and engine executable
+    src/engine/  IMPERION search, game review, and engine executable
     src/gui/     Qt desktop interface and board rendering
     tests/       Automated tests
 
@@ -69,7 +72,10 @@ Expected starting-position perft depth 3: 8902 nodes.
 - [x] Transposition table, quiescence, and first positional evaluation
 - [x] IMPERION integration as a GUI opponent (initial depth-limited mode)
 - [ ] UCI protocol and arbitrary-position input
-- [ ] Engine-backed move evaluation and deeper explanations
+- [x] Engine-backed move review and move classifications
+- [x] Opening-theory recognition using a CC0 opening-name database
+- [ ] Interactive retry mode and evaluation graph
+- [ ] Engine-backed deeper tactical explanations
 - [ ] Clocks, undo, and promotion chooser
 
 ## License
