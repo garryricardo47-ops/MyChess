@@ -38,6 +38,8 @@ if(MYCHESS_BUILD_GUI)
             src/gui/main.cpp
             src/gui/main_window.cpp
             src/gui/main_window.h
+            src/gui/stockfish_uci.cpp
+            src/gui/stockfish_uci.h
             src/gui/chess_board_widget.cpp
             src/gui/chess_board_widget.h
         )

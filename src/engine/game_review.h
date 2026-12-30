@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/position.h"
+#include "engine/search.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -50,6 +51,7 @@ struct GameReviewReport {
     std::string openingName;
     std::string openingEco;
     std::string warning;
+    std::string engineName{"IMPERION"};
     std::string error;
     bool complete{false};
 };
@@ -57,6 +59,7 @@ struct GameReviewReport {
 class GameReview {
 public:
     using ProgressCallback = std::function<void(std::size_t completed, std::size_t total)>;
+    using SearchCallback = std::function<SearchResult(const mychess::Position&, int)>;
 
     /// Analyze a complete legal game history. positions must contain the initial
     /// position followed by one position per played move.
@@ -65,7 +68,9 @@ public:
         const std::vector<mychess::Move>& moves,
         int depth = 3,
         const std::filesystem::path& openingsDirectory = "assets/openings",
-        ProgressCallback progress = {}) const;
+        ProgressCallback progress = {},
+        SearchCallback search = {},
+        std::string engineName = "IMPERION") const;
 
     /// Converts an IMPERION centipawn score to an estimated expected score.
     /// This is a transparent logistic approximation, not Chess.com's private model.

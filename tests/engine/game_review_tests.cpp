@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -99,6 +100,46 @@ int main() {
     }
     ok &= expect(foundBookMove, "opening-theory moves can receive the Book classification");
     ok &= expect(foundSan, "SAN notation is generated for the report");
+
+    std::size_t externalSearchCalls = 0;
+    const auto externalReport = review.analyze(
+        positions, moves, 13,
+        std::filesystem::path(IMPERION_TEST_OPENINGS_DIR),
+        {},
+        [&externalSearchCalls](const mychess::Position& current, int requestedDepth) {
+            ++externalSearchCalls;
+            imperion::SearchResult result;
+            const mychess::MoveList legalMoves = current.legalMoves();
+            if (!legalMoves.empty()) {
+                result.bestMove = legalMoves[0];
+                result.hasMove = true;
+            }
+            result.scoreCp = 0;
+            result.completedDepth = requestedDepth;
+            result.nodes = 7;
+            return result;
+        },
+        "Mock UCI engine");
+    ok &= expect(externalReport.complete,
+                 "an injected UCI search provider can analyze a game at a deeper depth");
+    ok &= expect(externalReport.engineName == "Mock UCI engine",
+                 "the report records the selected analysis engine");
+    ok &= expect(externalSearchCalls == moves.size() * 2,
+                 "the injected engine is queried for best and played continuations");
+    ok &= expect(externalReport.totalNodes == moves.size() * 14,
+                 "nodes from injected best-move and reply searches are aggregated");
+
+    const auto failedExternal = review.analyze(
+        positions, moves, 2,
+        std::filesystem::path(IMPERION_TEST_OPENINGS_DIR),
+        {},
+        [](const mychess::Position&, int) -> imperion::SearchResult {
+            throw std::runtime_error("simulated UCI failure");
+        },
+        "Broken test engine");
+    ok &= expect(!failedExternal.complete &&
+                     failedExternal.error.find("simulated UCI failure") != std::string::npos,
+                 "external search failures become a report error instead of escaping the analyzer");
 
     auto inconsistentPositions = positions;
     inconsistentPositions.back() = mychess::Position::startingPosition();

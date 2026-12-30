@@ -2,6 +2,7 @@
 
 #include "gui/chess_board_widget.h"
 #include "engine/game_review.h"
+#include "gui/stockfish_uci.h"
 
 #include <QAbstractItemView>
 #include <QComboBox>
@@ -9,6 +10,8 @@
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QFont>
 #include <QFrame>
 #include <QCheckBox>
@@ -25,6 +28,7 @@
 #include <QPaintEvent>
 #include <QPainterPath>
 #include <QProgressBar>
+#include <QSettings>
 #include <QPixmap>
 #include <QPolygonF>
 #include <QPushButton>
@@ -407,9 +411,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* reviewDepthLabel = new QLabel(QStringLiteral("Analysis depth"), panel);
     reviewDepthLabel->setStyleSheet(QStringLiteral("color: #9da5b2; font-size: 11px;"));
     reviewDepth_ = new QComboBox(panel);
-    reviewDepth_->addItem(QStringLiteral("Depth 2 — quick"), 2);
-    reviewDepth_->addItem(QStringLiteral("Depth 3 — standard"), 3);
-    reviewDepth_->addItem(QStringLiteral("Depth 4 — deeper"), 4);
+    reviewDepth_->addItem(QStringLiteral("Depth 10 — quick"), 10);
+    reviewDepth_->addItem(QStringLiteral("Depth 12 — standard"), 12);
+    reviewDepth_->addItem(QStringLiteral("Depth 14 — deeper"), 14);
     reviewDepth_->setCurrentIndex(1);
     reviewDepth_->setStyleSheet(QStringLiteral(
         "QComboBox { background: #252a33; color: #e8e2d5; border: 1px solid #3b424e;"
@@ -509,6 +513,42 @@ void MainWindow::startGameReview() {
     }
 
     const int depth = reviewDepth_->currentData().toInt();
+#ifdef Q_OS_WIN
+    const QString bundledEnginePath =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/stockfish/stockfish.exe");
+#else
+    const QString bundledEnginePath =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/stockfish/stockfish");
+#endif
+    QSettings settings(QStringLiteral("MyChess"), QStringLiteral("MyChess"));
+    QString stockfishPath = settings.value(
+        QStringLiteral("engines/stockfish19Path"), bundledEnginePath).toString();
+
+    if (!QFileInfo::exists(stockfishPath)) {
+        QMessageBox setup(this);
+        setup.setIcon(QMessageBox::Information);
+        setup.setWindowTitle(QStringLiteral("Stockfish 19 is not installed"));
+        setup.setText(QStringLiteral("Game Review now uses Stockfish 19."));
+        setup.setInformativeText(
+            QStringLiteral("Download the optional MyChess-Stockfish19-Windows-x64 add-on "
+                           "and extract it into the same folder as MyChess.exe.\n\n"
+                           "Expected location: %1\n\n"
+                           "You can also locate an existing Stockfish 19 executable.")
+                .arg(bundledEnginePath));
+        auto* locateButton = setup.addButton(
+            QStringLiteral("Locate Stockfish 19..."), QMessageBox::AcceptRole);
+        setup.addButton(QMessageBox::Cancel);
+        setup.exec();
+        if (setup.clickedButton() != locateButton) return;
+
+        stockfishPath = QFileDialog::getOpenFileName(
+            this, QStringLiteral("Select Stockfish 19"),
+            QCoreApplication::applicationDirPath(),
+            QStringLiteral("Stockfish executable (stockfish.exe);;Executable files (*.exe);;All files (*.*)"));
+        if (stockfishPath.isEmpty()) return;
+        settings.setValue(QStringLiteral("engines/stockfish19Path"), stockfishPath);
+    }
+
     const std::filesystem::path openingsDirectory =
         std::filesystem::path(QCoreApplication::applicationDirPath().toStdWString()) /
         "assets" / "openings";
@@ -540,7 +580,7 @@ void MainWindow::startGameReview() {
 
     auto* headingStack = new QVBoxLayout();
     headingStack->setSpacing(3);
-    auto* eyebrow = new QLabel(QStringLiteral("IMPERION  /  POST-GAME ANALYSIS"), hero);
+    auto* eyebrow = new QLabel(QStringLiteral("STOCKFISH 19  /  POST-GAME ANALYSIS"), hero);
     eyebrow->setStyleSheet(QStringLiteral(
         "color: #91b86e; font-size: 9px; font-weight: 800; letter-spacing: 1.8px;"));
     auto* heading = new QLabel(QStringLiteral("Game review"), hero);
@@ -717,12 +757,13 @@ void MainWindow::startGameReview() {
     reviewButton_->setEnabled(false);
 
     QThread* worker = QThread::create(
-        [this, positions, moves, depth, openingsDirectory,
+        [this, positions, moves, depth, openingsDirectory, stockfishPath,
          progressTextPointer, progressPointer, dialogPointer,
          openingValuePointer, pliesValuePointer, whiteValuePointer,
          blackValuePointer, nodesValuePointer, graphPointer,
          tablePointer, countsPointer, disclaimerPointer] {
             GameReview analyzer;
+            StockfishUciEngine stockfish(stockfishPath);
             const GameReviewReport report = analyzer.analyze(
                 positions, moves, depth, openingsDirectory,
                 [this, progressTextPointer, progressPointer](
@@ -740,7 +781,11 @@ void MainWindow::startGameReview() {
                                         .arg(static_cast<qulonglong>(total)));
                             }
                         }, Qt::QueuedConnection);
-                });
+                },
+                [&stockfish](const Position& position, int requestedDepth) {
+                    return stockfish.search(position, requestedDepth);
+                },
+                "Stockfish 19");
 
             QMetaObject::invokeMethod(this,
                 [this, report, positions, dialogPointer, progressTextPointer, progressPointer,
@@ -891,9 +936,9 @@ void MainWindow::startGameReview() {
                     }
 
                     QString note = QStringLiteral(
-                        "IMPERION uses its own search and a documented expected-points approximation. "
-                        "The rating labels and visual language are inspired by modern chess game-review tools; "
-                        "precision is not Chess.com's proprietary CAPS2 accuracy score.");
+                        "Stockfish 19 performed this game analysis. IMPERION remains the independent "
+                        "engine that plays against you. Expected-points precision is an approximation, "
+                        "not Chess.com's proprietary CAPS2 accuracy score.");
                     if (!report.warning.empty()) {
                         note += QStringLiteral("  ") + QString::fromStdString(report.warning);
                     }

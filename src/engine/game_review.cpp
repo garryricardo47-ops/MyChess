@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <exception>
 #include <fstream>
 #include <sstream>
 #include <string_view>
@@ -253,10 +254,12 @@ int scoreAfterMoveForMover(const mychess::Position& after,
 }
 
 std::string explain(MoveClassification classification, double loss,
-                    double beforePoints, double afterPoints) {
+                    double beforePoints, double afterPoints,
+                    const std::string& engineName) {
     switch (classification) {
     case MoveClassification::Brilliant:
-        return "Near-best piece sacrifice: IMPERION's continuation accepts material loss for compensation.";
+        return "Near-best piece sacrifice: " + engineName +
+               " finds compensation for the sacrificed material.";
     case MoveClassification::Great:
         return "A critical move that changes the expected outcome in your favor.";
     case MoveClassification::Tricky:
@@ -264,15 +267,15 @@ std::string explain(MoveClassification classification, double loss,
     case MoveClassification::Book:
         return "This move matches a recognized opening-theory line in the Lichess opening-name database.";
     case MoveClassification::Best:
-        return "IMPERION's top move. The estimated expected-points loss is effectively zero.";
+        return engineName + "'s top move. The estimated expected-points loss is effectively zero.";
     case MoveClassification::Excellent:
         return "Very close to the best move, with only a small estimated loss.";
     case MoveClassification::Good:
-        return "A sound move, although IMPERION found a slightly stronger continuation.";
+        return "A sound move, although " + engineName + " found a slightly stronger continuation.";
     case MoveClassification::Inaccuracy:
         return "A small but meaningful loss of expected points. Review the stronger alternative.";
     case MoveClassification::Mistake:
-        return "This move noticeably worsens the position. Compare it with IMPERION's best move.";
+        return "This move noticeably worsens the position. Compare it with " + engineName + "'s best move.";
     case MoveClassification::Miss:
         return "A winning opportunity was available, but the played move failed to preserve it.";
     case MoveClassification::Blunder:
@@ -342,10 +345,14 @@ GameReviewReport GameReview::analyze(
     const std::vector<mychess::Move>& moves,
     int depth,
     const std::filesystem::path& openingsDirectory,
-    ProgressCallback progress) const {
+    ProgressCallback progress,
+    SearchCallback search,
+    std::string engineName) const {
     GameReviewReport report;
-    if (depth < 2 || depth > 12) {
-        report.error = "Analysis depth must be between 2 and 12.";
+    report.engineName = engineName;
+    const int maximumDepth = search ? 24 : 12;
+    if (depth < 2 || depth > maximumDepth) {
+        report.error = "Analysis depth must be between 2 and " + std::to_string(maximumDepth) + ".";
         return report;
     }
     if (positions.size() != moves.size() + 1 || positions.empty()) {
@@ -387,18 +394,31 @@ GameReviewReport GameReview::analyze(
         const mychess::Position& after = positions[index + 1];
         const mychess::Color mover = before.sideToMove();
 
-        Search bestSearch;
-        const SearchResult best = bestSearch.findBestMove(before, depth);
+        SearchResult best;
+        SearchResult reply;
+        try {
+            if (search) {
+                best = search(before, depth);
+                // Match the root search horizon by analyzing the resulting position
+                // one ply shallower, just as the IMPERION-backed review does.
+                reply = search(after, depth - 1);
+            } else {
+                Search bestSearch;
+                best = bestSearch.findBestMove(before, depth);
+                Search playedSearch;
+                reply = playedSearch.findBestMove(after, depth - 1);
+            }
+        } catch (const std::exception& error) {
+            report.error = engineName + " failed at ply " + std::to_string(index + 1) +
+                           ": " + error.what();
+            return report;
+        }
         if (!best.hasMove) {
-            report.error = "IMPERION could not find a best move at ply " +
+            report.error = engineName + " could not find a best move at ply " +
                            std::to_string(index + 1) + ".";
             return report;
         }
 
-        Search playedSearch;
-        // The root search includes the played move; after making it, search one
-        // fewer ply so both evaluations reach the same total horizon.
-        const SearchResult reply = playedSearch.findBestMove(after, depth - 1);
         const int playedScore = scoreAfterMoveForMover(after, reply);
         const double bestPoints = expectedPointsFromCentipawns(best.scoreCp);
         const double playedPoints = expectedPointsFromCentipawns(playedScore);
@@ -449,7 +469,7 @@ GameReviewReport GameReview::analyze(
         moveReview.playedExpectedPoints = playedPoints;
         moveReview.expectedPointsLost = loss;
         moveReview.nodes = best.nodes + reply.nodes;
-        moveReview.explanation = explain(classification, loss, bestPoints, playedPoints);
+        moveReview.explanation = explain(classification, loss, bestPoints, playedPoints, engineName);
         report.totalNodes += moveReview.nodes;
         if (mover == mychess::Color::White) whiteLosses.push_back(loss);
         else blackLosses.push_back(loss);
