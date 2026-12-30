@@ -72,7 +72,6 @@ protected:
                          QStringLiteral("POSITION EVALUATION  ·  WHITE PERSPECTIVE"));
         if (plot.width() <= 0.0 || plot.height() <= 0.0) return;
 
-        constexpr double Limit = 800.0;
         const auto yFor = [&plot](double score) {
             const double bounded = std::clamp(score, -Limit, Limit);
             return plot.center().y() - (bounded / Limit) * (plot.height() / 2.0);
