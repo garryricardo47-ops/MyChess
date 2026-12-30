@@ -74,125 +74,195 @@ QColor classificationColor(MoveClassification classification) {
 
 QIcon classificationIcon(MoveClassification classification) {
     const QColor color = classificationColor(classification);
-    QPixmap pixmap(36, 36);
+
+    // Paint at 2x device resolution so the small table badges remain crisp on
+    // high-DPI displays. The icon's logical canvas is 48 x 48.
+    QPixmap pixmap(96, 96);
+    pixmap.setDevicePixelRatio(2.0);
     pixmap.fill(Qt::transparent);
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setRenderHint(QPainter::TextAntialiasing, true);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
-    QColor backdrop = color;
-    backdrop.setAlpha(34);
-    painter.setPen(QPen(color, 1.5));
-    painter.setBrush(backdrop);
-    painter.drawEllipse(QRectF(2.5, 2.5, 31.0, 31.0));
+    QColor surface = color;
+    surface.setAlpha(24);
+    QColor outline = color;
+    outline.setAlpha(118);
 
-    painter.setPen(QPen(color, 2.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    // A soft rounded-square badge gives every classification the same visual
+    // foundation while leaving the central silhouette unique.
+    painter.setPen(QPen(outline, 1.15));
+    painter.setBrush(surface);
+    painter.drawRoundedRect(QRectF(2.5, 2.5, 43.0, 43.0), 12.0, 12.0);
+
+    const QPen glyphPen(color, 2.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    painter.setPen(glyphPen);
     painter.setBrush(Qt::NoBrush);
 
     switch (classification) {
     case MoveClassification::Brilliant: {
-        QPainterPath diamond;
-        diamond.moveTo(18.0, 6.0);
-        diamond.lineTo(27.0, 18.0);
-        diamond.lineTo(18.0, 30.0);
-        diamond.lineTo(9.0, 18.0);
-        diamond.closeSubpath();
+        // Faceted diamond with a bright inner facet.
+        QPainterPath gem;
+        gem.moveTo(24.0, 8.0);
+        gem.lineTo(36.0, 20.0);
+        gem.lineTo(24.0, 39.0);
+        gem.lineTo(12.0, 20.0);
+        gem.closeSubpath();
+        painter.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundJoin));
+        painter.drawPath(gem);
+
+        QPainterPath facet;
+        facet.moveTo(17.0, 20.0);
+        facet.lineTo(31.0, 20.0);
+        facet.lineTo(24.0, 32.0);
+        facet.closeSubpath();
+        QColor highlight("#eaffff");
+        highlight.setAlpha(225);
         painter.setPen(Qt::NoPen);
-        painter.setBrush(color);
-        painter.drawPath(diamond);
-        QPainterPath glint;
-        glint.moveTo(18.0, 11.0);
-        glint.lineTo(23.0, 18.0);
-        glint.lineTo(18.0, 25.0);
-        glint.lineTo(13.0, 18.0);
-        glint.closeSubpath();
-        painter.setBrush(QColor("#e9ffff"));
-        painter.drawPath(glint);
+        painter.setBrush(highlight);
+        painter.drawPath(facet);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(color, 1.4, Qt::SolidLine, Qt::RoundCap));
+        painter.drawLine(QPointF(17.0, 20.0), QPointF(24.0, 8.0));
+        painter.drawLine(QPointF(31.0, 20.0), QPointF(24.0, 8.0));
         break;
     }
     case MoveClassification::Great: {
+        // A bold five-point star with a small glint.
         QPolygonF star;
         constexpr double pi = 3.14159265358979323846;
         for (int i = 0; i < 10; ++i) {
             const double angle = -pi / 2.0 + static_cast<double>(i) * pi / 5.0;
-            const double radius = i % 2 == 0 ? 11.0 : 5.0;
-            star << QPointF(18.0 + std::cos(angle) * radius,
-                            18.0 + std::sin(angle) * radius);
+            const double radius = i % 2 == 0 ? 14.0 : 6.2;
+            star << QPointF(23.0 + std::cos(angle) * radius,
+                            24.0 + std::sin(angle) * radius);
         }
         painter.setPen(Qt::NoPen);
         painter.setBrush(color);
         painter.drawPolygon(star);
+        painter.setPen(QPen(QColor("#f4ffe8"), 1.8, Qt::SolidLine,
+                            Qt::RoundCap, Qt::RoundJoin));
+        painter.drawLine(QPointF(35.0, 8.0), QPointF(35.0, 15.0));
+        painter.drawLine(QPointF(31.5, 11.5), QPointF(38.5, 11.5));
         break;
     }
     case MoveClassification::Tricky: {
-        QPainterPath path;
-        path.moveTo(9.0, 22.0);
-        path.lineTo(15.0, 14.0);
-        path.lineTo(20.0, 20.0);
-        path.lineTo(27.0, 11.0);
-        painter.drawPath(path);
-        painter.drawEllipse(QPointF(9.0, 22.0), 2.0, 2.0);
-        painter.drawEllipse(QPointF(27.0, 11.0), 2.0, 2.0);
+        // A branching tactical route: one line forks into two continuations.
+        QPainterPath route;
+        route.moveTo(11.0, 36.0);
+        route.cubicTo(11.0, 27.0, 17.0, 25.0, 23.0, 23.0);
+        route.cubicTo(29.0, 21.0, 31.0, 15.0, 37.0, 11.0);
+        painter.drawPath(route);
+
+        QPainterPath branch;
+        branch.moveTo(23.0, 23.0);
+        branch.cubicTo(28.0, 25.0, 31.0, 30.0, 36.0, 35.0);
+        painter.drawPath(branch);
+        painter.setBrush(color);
+        painter.drawEllipse(QPointF(11.0, 36.0), 3.0, 3.0);
+        painter.drawEllipse(QPointF(37.0, 11.0), 3.0, 3.0);
+        painter.drawEllipse(QPointF(36.0, 35.0), 3.0, 3.0);
         break;
     }
-    case MoveClassification::Best:
-    case MoveClassification::Excellent:
+    case MoveClassification::Best: {
+        // The strongest endorsement: a filled medallion with a clear tick.
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawEllipse(QRectF(9.0, 9.0, 30.0, 30.0));
+        painter.setPen(QPen(QColor("#17251a"), 3.6, Qt::SolidLine,
+                            Qt::RoundCap, Qt::RoundJoin));
+        painter.drawLine(QPointF(16.0, 24.0), QPointF(21.5, 29.0));
+        painter.drawLine(QPointF(21.5, 29.0), QPointF(32.0, 17.0));
+        break;
+    }
+    case MoveClassification::Excellent: {
+        // An open, double-weight ring around the tick: excellent but not the
+        // engine's single top choice.
+        painter.setPen(QPen(color, 2.4, Qt::SolidLine, Qt::RoundCap));
+        painter.drawArc(QRectF(9.0, 9.0, 30.0, 30.0), 35 * 16, 290 * 16);
+        painter.setPen(QPen(color, 3.0, Qt::SolidLine,
+                            Qt::RoundCap, Qt::RoundJoin));
+        painter.drawLine(QPointF(15.0, 24.0), QPointF(21.0, 30.0));
+        painter.drawLine(QPointF(21.0, 30.0), QPointF(33.0, 16.5));
+        break;
+    }
     case MoveClassification::Good: {
-        QPainterPath check;
-        check.moveTo(9.0, 18.5);
-        check.lineTo(15.0, 24.0);
-        check.lineTo(27.0, 11.5);
-        painter.drawPath(check);
-        if (classification == MoveClassification::Excellent) {
-            painter.drawArc(QRectF(7.0, 7.0, 22.0, 22.0), 35 * 16, 280 * 16);
-        } else if (classification == MoveClassification::Good) {
-            painter.setPen(QPen(color, 1.6));
-            painter.drawArc(QRectF(8.0, 8.0, 20.0, 20.0), 35 * 16, 280 * 16);
-        }
+        // Quiet, confident check mark without the stronger Best / Excellent
+        // framing.
+        painter.setPen(QPen(color, 3.5, Qt::SolidLine,
+                            Qt::RoundCap, Qt::RoundJoin));
+        painter.drawLine(QPointF(12.0, 24.0), QPointF(20.0, 32.0));
+        painter.drawLine(QPointF(20.0, 32.0), QPointF(36.0, 15.0));
         break;
     }
     case MoveClassification::Book: {
+        // Open-book silhouette with page details.
         QPainterPath book;
-        book.moveTo(8.0, 11.0);
-        book.cubicTo(12.0, 9.0, 16.0, 10.0, 18.0, 13.0);
-        book.cubicTo(20.0, 10.0, 24.0, 9.0, 28.0, 11.0);
-        book.lineTo(28.0, 25.0);
-        book.cubicTo(24.0, 23.0, 20.0, 24.0, 18.0, 27.0);
-        book.cubicTo(16.0, 24.0, 12.0, 23.0, 8.0, 25.0);
+        book.moveTo(8.5, 12.0);
+        book.cubicTo(14.0, 9.5, 19.0, 11.0, 24.0, 15.0);
+        book.cubicTo(29.0, 11.0, 34.0, 9.5, 39.5, 12.0);
+        book.lineTo(39.5, 34.0);
+        book.cubicTo(33.0, 31.0, 28.0, 32.0, 24.0, 37.0);
+        book.cubicTo(20.0, 32.0, 15.0, 31.0, 8.5, 34.0);
         book.closeSubpath();
         painter.drawPath(book);
-        painter.drawLine(QPointF(18.0, 13.0), QPointF(18.0, 27.0));
+        painter.drawLine(QPointF(24.0, 15.0), QPointF(24.0, 37.0));
+        painter.drawLine(QPointF(13.0, 17.0), QPointF(19.0, 18.0));
+        painter.drawLine(QPointF(29.0, 18.0), QPointF(35.0, 17.0));
         break;
     }
-    case MoveClassification::Inaccuracy:
-    case MoveClassification::Mistake: {
+    case MoveClassification::Inaccuracy: {
+        // Caution triangle and a deliberately prominent exclamation mark.
         QPolygonF warning;
-        warning << QPointF(18.0, 7.0) << QPointF(29.0, 27.0) << QPointF(7.0, 27.0);
-        painter.setBrush(backdrop);
+        warning << QPointF(24.0, 8.0) << QPointF(40.0, 37.0) << QPointF(8.0, 37.0);
+        painter.setPen(QPen(color, 2.5, Qt::SolidLine, Qt::RoundJoin));
+        painter.setBrush(surface);
         painter.drawPolygon(warning);
+        painter.setPen(QPen(color, 3.0, Qt::SolidLine, Qt::RoundCap));
+        painter.drawLine(QPointF(24.0, 17.0), QPointF(24.0, 27.0));
+        painter.setBrush(color);
+        painter.drawEllipse(QPointF(24.0, 32.0), 1.8, 1.8);
+        break;
+    }
+    case MoveClassification::Mistake: {
+        // A question mark inside a compact warning diamond.
+        QPainterPath diamond;
+        diamond.moveTo(24.0, 8.0);
+        diamond.lineTo(39.0, 24.0);
+        diamond.lineTo(24.0, 40.0);
+        diamond.lineTo(9.0, 24.0);
+        diamond.closeSubpath();
+        painter.setPen(QPen(color, 2.2, Qt::SolidLine, Qt::RoundJoin));
+        painter.drawPath(diamond);
         QFont font = painter.font();
         font.setBold(true);
-        font.setPointSize(16);
+        font.setPointSizeF(19.0);
         painter.setFont(font);
-        painter.drawText(QRectF(11.0, 9.0, 14.0, 17.0), Qt::AlignCenter,
-                         classification == MoveClassification::Inaccuracy
-                             ? QStringLiteral("!") : QStringLiteral("?"));
+        painter.drawText(QRectF(14.0, 11.0, 20.0, 27.0),
+                         Qt::AlignCenter, QStringLiteral("?"));
         break;
     }
     case MoveClassification::Miss: {
-        painter.drawLine(QPointF(11.0, 11.0), QPointF(25.0, 25.0));
-        painter.drawLine(QPointF(25.0, 11.0), QPointF(11.0, 25.0));
+        // A target with the shot visibly passing outside its center.
+        painter.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundCap));
+        painter.drawEllipse(QRectF(10.0, 10.0, 27.0, 27.0));
+        painter.drawEllipse(QRectF(18.0, 18.0, 11.0, 11.0));
+        painter.drawLine(QPointF(31.0, 11.0), QPointF(39.0, 5.0));
+        painter.drawLine(QPointF(35.0, 5.0), QPointF(39.0, 5.0));
+        painter.drawLine(QPointF(39.0, 5.0), QPointF(39.0, 9.0));
         break;
     }
     case MoveClassification::Blunder: {
+        // A sharp falling bolt, intentionally heavier than the positive icons.
         QPainterPath bolt;
-        bolt.moveTo(20.0, 6.0);
-        bolt.lineTo(10.0, 20.0);
-        bolt.lineTo(17.0, 20.0);
-        bolt.lineTo(15.0, 30.0);
-        bolt.lineTo(27.0, 15.0);
-        bolt.lineTo(20.0, 15.0);
+        bolt.moveTo(27.0, 6.0);
+        bolt.lineTo(13.0, 25.0);
+        bolt.lineTo(22.0, 25.0);
+        bolt.lineTo(18.0, 42.0);
+        bolt.lineTo(36.0, 19.0);
+        bolt.lineTo(26.0, 19.0);
         bolt.closeSubpath();
         painter.setPen(Qt::NoPen);
         painter.setBrush(color);
@@ -735,16 +805,16 @@ void MainWindow::startGameReview() {
     table->setAlternatingRowColors(true);
     table->setShowGrid(false);
     table->setWordWrap(true);
-    table->setIconSize(QSize(25, 25));
+    table->setIconSize(QSize(29, 29));
     table->verticalHeader()->setVisible(false);
-    table->verticalHeader()->setDefaultSectionSize(46);
+    table->verticalHeader()->setDefaultSectionSize(52);
     table->horizontalHeader()->setHighlightSections(false);
     table->horizontalHeader()->setStretchLastSection(true);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     table->setColumnWidth(0, 54);
     table->setColumnWidth(1, 70);
     table->setColumnWidth(2, 72);
-    table->setColumnWidth(3, 142);
+    table->setColumnWidth(3, 154);
     table->setColumnWidth(4, 84);
     table->setColumnWidth(5, 78);
     table->setColumnWidth(6, 112);
@@ -937,6 +1007,12 @@ void MainWindow::startGameReview() {
                                 if (column == 2) {
                                     item->setToolTip(QStringLiteral("Standard algebraic notation: %1")
                                         .arg(QString::fromStdString(move.san)));
+                                } else if (column == 3) {
+                                    item->setToolTip(
+                                        QStringLiteral("%1 move\n%2")
+                                            .arg(QString::fromLatin1(
+                                                GameReview::classificationName(move.classification)),
+                                                QString::fromStdString(move.explanation)));
                                 }
 
                                 if (column == 0) {
