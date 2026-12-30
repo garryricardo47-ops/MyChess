@@ -38,6 +38,7 @@
 namespace mychess::gui {
 
 using imperion::GameReview;
+using imperion::GameReviewReport;
 using imperion::MoveClassification;
 using imperion::MoveReview;
 

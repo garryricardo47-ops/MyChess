@@ -194,11 +194,6 @@ bool isLegalMove(const mychess::Position& position, const mychess::Move& chosen)
     return false;
 }
 
-bool moveGivesCheck(const mychess::Position& before, const mychess::Move& move) {
-    mychess::Position after = before;
-    return after.makeMove(move) && after.inCheck(after.sideToMove());
-}
-
 int newlyAttackedValuablePieceCount(const mychess::Position& before,
                                       const mychess::Position& after,
                                       mychess::Color mover) {
