@@ -1,6 +1,6 @@
 # Game Review research and attribution
 
-IMPERION's review vocabulary and published classification criteria are based on
+MyChess's Game Review categories are based on public references, while Stockfish 19 supplies
 the following public references:
 
 1. Chess.com Help Center — "How are moves classified? What is a 'blunder' or
@@ -35,12 +35,10 @@ the following public references:
 
 Chess.com's Expected Points mapping depends on player rating and its
 implementation is not fully specified publicly. Chess.com's current CAPS2
-accuracy mathematics is also not fully published. IMPERION therefore converts
-its own centipawn scores with a transparent logistic approximation and
-calculates a per-side precision score from the estimated expected-points
-losses. The published classification thresholds are retained, but the
-numerical labels and precision values should not be expected to match
-Chess.com exactly.
+accuracy mathematics is also not fully published. MyChess therefore converts Stockfish 19 centipawn scores with a transparent
+logistic approximation and calculates a per-side precision score from the
+estimated expected-points losses. The published classification thresholds are retained, but the numerical
+labels and precision values should not be expected to match Chess.com exactly.
 
 The special-move rules in this first version are intentionally conservative
 heuristics. For example, Brilliant requires a near-best move and a principal
@@ -48,3 +46,14 @@ variation in which the opponent captures the moved non-pawn piece. Tricky
 looks for a new check or a newly created attack on multiple valuable pieces.
 These are useful first-pass detectors, not a reproduction of Chess.com's
 private classifier.
+
+
+5. Stockfish 19 — official source and release
+   https://github.com/official-stockfish/Stockfish/tree/sf_19
+
+   Stockfish 19 is the UCI engine used by the Windows desktop Game Review
+   feature. The binary is downloaded from the official sf_19 release and
+   distributed as a separate optional artifact. It is not used to choose moves
+   for the IMPERION playing opponent. Stockfish is GPL-3.0; its corresponding
+   license is included with the optional engine package, and the exact upstream
+   source tag is linked in the package notice.

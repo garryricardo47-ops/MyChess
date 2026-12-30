@@ -107,6 +107,48 @@ jobs:
             throw "The official Stockfish archive did not contain a Stockfish Windows executable."
           }
 
+          $stockfishProcess = [System.Diagnostics.Process]::new()
+          $stockfishProcess.StartInfo.FileName = $engine.FullName
+          $stockfishProcess.StartInfo.UseShellExecute = $false
+          $stockfishProcess.StartInfo.CreateNoWindow = $true
+          $stockfishProcess.StartInfo.RedirectStandardInput = $true
+          $stockfishProcess.StartInfo.RedirectStandardOutput = $true
+          $stockfishProcess.StartInfo.RedirectStandardError = $true
+          $stockfishProcess.Start() | Out-Null
+          $stockfishProcess.StandardInput.WriteLine("uci")
+          $stockfishProcess.StandardInput.Flush()
+
+          $engineName = ""
+          $handshakeComplete = $false
+          $handshakeTimer = [System.Diagnostics.Stopwatch]::StartNew()
+          while (-not $handshakeComplete -and $handshakeTimer.Elapsed.TotalSeconds -lt 15) {
+            $lineTask = $stockfishProcess.StandardOutput.ReadLineAsync()
+            if (-not $lineTask.Wait(15000)) { throw "Stockfish UCI handshake timed out." }
+            $line = $lineTask.Result
+            if ($line -eq $null) { throw "Stockfish exited before completing its UCI handshake." }
+            if ($line.StartsWith("id name ")) { $engineName = $line.Substring(8) }
+            if ($line -eq "uciok") { $handshakeComplete = $true }
+          }
+          if (-not $handshakeComplete -or -not $engineName.StartsWith("Stockfish 19")) {
+            throw "Expected Stockfish 19 but received engine identity: $engineName"
+          }
+
+          $stockfishProcess.StandardInput.WriteLine("isready")
+          $stockfishProcess.StandardInput.Flush()
+          $ready = $false
+          $readyTask = $stockfishProcess.StandardOutput.ReadLineAsync()
+          while (-not $ready -and $readyTask.Wait(15000)) {
+            if ($readyTask.Result -eq "readyok") { $ready = $true; break }
+            $readyTask = $stockfishProcess.StandardOutput.ReadLineAsync()
+          }
+          if (-not $ready) { throw "Stockfish did not answer the UCI isready command." }
+          $stockfishProcess.StandardInput.WriteLine("quit")
+          $stockfishProcess.StandardInput.Flush()
+          if (-not $stockfishProcess.WaitForExit(3000)) {
+            $stockfishProcess.Kill()
+            throw "Stockfish did not exit cleanly after the UCI smoke test."
+          }
+
           $packageDir = "stockfish-package/stockfish"
           New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
           Copy-Item -Path $engine.FullName -Destination (Join-Path $packageDir "stockfish.exe")
@@ -119,5 +161,5 @@ jobs:
           name: MyChess-Stockfish19-Windows-x64
           path: stockfish-package/
           if-no-files-found: error
-          compression-level: 0
+          compression-level: 9
           retention-days: 30

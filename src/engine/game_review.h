@@ -72,7 +72,7 @@ public:
         SearchCallback search = {},
         std::string engineName = "IMPERION") const;
 
-    /// Converts an IMPERION centipawn score to an estimated expected score.
+    /// Converts an engine centipawn score to an estimated expected score.
     /// This is a transparent logistic approximation, not Chess.com's private model.
     [[nodiscard]] static double expectedPointsFromCentipawns(int scoreCp) noexcept;
     [[nodiscard]] static MoveClassification classifyExpectedPointsLoss(double loss) noexcept;
