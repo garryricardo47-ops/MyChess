@@ -9,7 +9,7 @@ namespace imperion {
 namespace {
 
 constexpr std::array<int, 6> PieceValue{100, 320, 335, 500, 900, 0};
-constexpr int MateThreshold = Search::MateScore - Search::MaxPly;
+constexpr int MateThreshold = 30000 - 64;
 
 struct ZobristKeys {
     std::array<std::array<std::array<std::uint64_t, 64>, 6>, 2> pieces{};
@@ -165,6 +165,13 @@ void Search::rememberQuietMove(const mychess::Position& position,
 int Search::evaluate(const mychess::Position& position) noexcept {
     int score = 0;
     int nonPawnMaterial = 0;
+    for (const mychess::Color color : {mychess::Color::White, mychess::Color::Black}) {
+        for (int type = 1; type <= 4; ++type) {
+            nonPawnMaterial += mychess::popcount(
+                position.pieces(color, static_cast<mychess::PieceType>(type)))
+                * PieceValue[static_cast<std::size_t>(type)];
+        }
+    }
 
     for (const mychess::Color color : {mychess::Color::White, mychess::Color::Black}) {
         const int sign = color == mychess::Color::White ? 1 : -1;
@@ -184,7 +191,6 @@ int Search::evaluate(const mychess::Position& position) noexcept {
         for (int type = 0; type < 6; ++type) {
             mychess::Bitboard pieces = position.pieces(color, static_cast<mychess::PieceType>(type));
             const int count = mychess::popcount(pieces);
-            if (type >= 1 && type <= 4) nonPawnMaterial += count * PieceValue[static_cast<std::size_t>(type)];
 
             if (type == 2 && count >= 2) score += sign * 25; // Bishop pair.
 
@@ -238,7 +244,6 @@ int Search::evaluate(const mychess::Position& position) noexcept {
             }
         }
     }
-    (void)nonPawnMaterial;
     return position.sideToMove() == mychess::Color::White ? score : -score;
 }
 
@@ -253,11 +258,11 @@ int Search::quiescence(const mychess::Position& position,
         standPat = evaluate(position);
         if (standPat >= beta) return standPat;
         alpha = std::max(alpha, standPat);
-        if (qply >= MaxQuiescencePly) return alpha;
     }
 
     mychess::MoveList moves = position.legalMoves();
-    if (moves.empty()) return inCheck ? -MateScore + ply : alpha;
+    if (moves.empty()) return inCheck ? -MateScore + ply : 0;
+    if (!inCheck && qply >= MaxQuiescencePly) return alpha;
 
     orderMoves(position, moves, mychess::Move{}, ply);
     for (const mychess::Move move : moves) {
