@@ -20,13 +20,13 @@ The engine now includes:
 - Material, bishop-pair, pawn-structure, passed-pawn, rook-file, and piece-square evaluation.
 - A principal variation and node counter for search inspection.
 
-This is an early search engine, not a claim of grandmaster strength. Time management, UCI, stronger positional understanding, and extensive tactical testing remain future work.
+This is an early search engine, not a claim of grandmaster strength. Time management, FEN/UCI input, deeper endgame and king-safety evaluation, and extensive tactical testing remain future work.
 
 Run a search from the initial position:
 
     .\\build\\Release\\MyChessEngine.exe --search 4
 
-The output includes the selected move, score in centipawns, completed depth, and searched nodes. This initial CLI searches the standard starting position; position input and GUI integration are not implemented yet.
+The output includes the selected move, score in centipawns, completed depth, and searched nodes. The Qt app can also play Black: enable **Play against IMPERION** in the side panel. Search runs off the UI thread, and the selected move is checked against the current legal move list before it is played.
 
 ## Build
 
@@ -61,8 +61,9 @@ Expected starting-position perft depth 3: 8902 nodes.
 - [x] Qt desktop board and custom piece rendering
 - [x] IMPERION alpha-beta search foundation
 - [ ] FEN parsing and broader perft validation
-- [ ] Transposition table, quiescence, and stronger evaluation
-- [ ] UCI protocol and GUI engine integration
+- [x] Transposition table, quiescence, and first positional evaluation
+- [x] IMPERION integration as a GUI opponent (initial depth-limited mode)
+- [ ] UCI protocol and arbitrary-position input
 - [ ] Engine-backed move evaluation and deeper explanations
 - [ ] Clocks, undo, and promotion chooser
 

@@ -16,7 +16,7 @@ int main(int argc, char** argv) {
         int depth = 0;
         const std::string_view value(argv[2]);
         const auto [ptr, error] = std::from_chars(value.data(), value.data() + value.size(), depth);
-        if (error != std::errc{} || ptr != value.data() + value.size() || depth < 0 || depth > 12) {
+        if (error != std::errc{} || ptr != value.data() + value.size() || depth < 0 || depth > 8) {
             std::cerr << "Usage: IMPERION --perft <depth 0..8>\n";
             return 2;
         }
@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
         int depth = 0;
         const std::string_view value(argv[2]);
         const auto [ptr, error] = std::from_chars(value.data(), value.data() + value.size(), depth);
-        if (error != std::errc{} || ptr != value.data() + value.size() || depth < 1 || depth > 8) {
+        if (error != std::errc{} || ptr != value.data() + value.size() || depth < 1 || depth > 12) {
             std::cerr << "Usage: IMPERION --search <depth 1..12>\n";
             return 2;
         }
@@ -41,7 +41,14 @@ int main(int argc, char** argv) {
         std::cout << "IMPERION depth " << result.completedDepth
                   << " | score " << result.scoreCp << " cp | nodes " << result.nodes << '\n'
                   << "Best move: " << fileChar(move.from) << rankChar(move.from)
-                  << fileChar(move.to) << rankChar(move.to) << '\n';
+                  << fileChar(move.to) << rankChar(move.to) << '\n'
+                  << "PV:";
+        for (int index = 0; index < result.principalVariationLength; ++index) {
+            const auto pvMove = result.principalVariation[static_cast<std::size_t>(index)];
+            std::cout << ' ' << fileChar(pvMove.from) << rankChar(pvMove.from)
+                      << fileChar(pvMove.to) << rankChar(pvMove.to);
+        }
+        std::cout << '\n';
         return 0;
     }
 

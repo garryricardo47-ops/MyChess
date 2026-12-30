@@ -1,9 +1,14 @@
 #include "gui/chess_board_widget.h"
 
+#include "engine/search.h"
+
 #include <QLinearGradient>
 #include <QLineF>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QMetaObject>
+#include <QThread>
+#include <QTimer>
 #include <QCoreApplication>
 #include <QApplication>
 #include <QDir>
@@ -63,6 +68,24 @@ ChessBoardWidget::ChessBoardWidget(QWidget* parent) : QWidget(parent) {
         if (!image.isNull()) neoPieces_.insert(piece, image);
     }
 }
+ChessBoardWidget::~ChessBoardWidget() {
+    const auto threads = findChildren<QThread*>(QString(), Qt::FindDirectChildrenOnly);
+    for (QThread* thread : threads) {
+        if (thread->isRunning()) thread->wait();
+    }
+}
+
+void ChessBoardWidget::setEngineOpponentEnabled(bool enabled) {
+    if (engineOpponentEnabled_ == enabled) return;
+    engineOpponentEnabled_ = enabled;
+    ++engineRequestId_;
+    engineThinking_ = false;
+    latestExplanation_ = enabled
+        ? QStringLiteral("You are White. IMPERION will play Black after your move.")
+        : QStringLiteral("Engine opponent disabled. You can play both sides.");
+    notifyGameChanged();
+    if (enabled && position_.sideToMove() == Color::Black) startEngineMove();
+}
 
 void ChessBoardWidget::setGameChangedCallback(GameChangedCallback callback) {
     gameChangedCallback_ = std::move(callback);
@@ -70,6 +93,9 @@ void ChessBoardWidget::setGameChangedCallback(GameChangedCallback callback) {
 }
 
 void ChessBoardWidget::resetGame() {
+    ++positionRevision_;
+    ++engineRequestId_;
+    engineThinking_ = false;
     position_ = Position::startingPosition();
     selectedSquare_ = 64;
     selectedMoves_ = MoveList{};
@@ -117,6 +143,7 @@ QString ChessBoardWidget::gameStatus() const {
         return QStringLiteral("Draw — stalemate");
     }
 
+    if (engineThinking_) return QStringLiteral("IMPERION is thinking...");
     QString status = side == Color::White
         ? QStringLiteral("White to move")
         : QStringLiteral("Black to move");
@@ -203,29 +230,92 @@ void ChessBoardWidget::playSelectedMove(Square destination) {
     for (const Move move : selectedMoves_) {
         if (move.to == destination) {
             Move chosen = move;
-            if (chosen.isPromotion) {
-                chosen.promotion = PieceType::Queen;
-            }
-            const char movingPiece = position_.pieceAt(chosen.from);
-            const char capturedPiece = position_.pieceAt(chosen.to);
-            if (position_.makeMove(chosen)) {
-                const bool givesCheck = position_.inCheck(position_.sideToMove());
-                const QString notation = squareName(chosen.from) + QStringLiteral("–") +
-                                         squareName(chosen.to);
-                const int moveNumber = (moveHistory_.size() / 2) + 1;
-                const QString prefix = (moveHistory_.size() % 2 == 0)
-                    ? QStringLiteral("%1. ").arg(moveNumber)
-                    : QStringLiteral("%1... ").arg(moveNumber);
-                moveHistory_.append(prefix + notation);
-                latestExplanation_ = explainMove(chosen, movingPiece, capturedPiece, givesCheck);
-                selectedSquare_ = 64;
-                selectedMoves_ = MoveList{};
-                update();
+            if (chosen.isPromotion) chosen.promotion = PieceType::Queen;
+            applyMove(chosen);
+            return;
+        }
+    }
+}
+
+void ChessBoardWidget::applyMove(const Move& move) {
+    const char movingPiece = position_.pieceAt(move.from);
+    char capturedPiece = position_.pieceAt(move.to);
+    if (capturedPiece == '.' && (movingPiece == 'P' || movingPiece == 'p')
+        && move.to == position_.enPassantSquare()) {
+        capturedPiece = position_.sideToMove() == Color::White ? 'p' : 'P';
+    }
+
+    if (!position_.makeMove(move)) return;
+    ++positionRevision_;
+
+    const bool givesCheck = position_.inCheck(position_.sideToMove());
+    const QString notation = squareName(move.from) + QStringLiteral("–") +
+                             squareName(move.to);
+    const int moveNumber = (moveHistory_.size() / 2) + 1;
+    const QString prefix = (moveHistory_.size() % 2 == 0)
+        ? QStringLiteral("%1. ").arg(moveNumber)
+        : QStringLiteral("%1... ").arg(moveNumber);
+    QString moveText = prefix + notation;
+    if (move.isPromotion) moveText += QStringLiteral("=Q");
+    moveHistory_.append(moveText);
+    latestExplanation_ = explainMove(move, movingPiece, capturedPiece, givesCheck);
+    selectedSquare_ = 64;
+    selectedMoves_ = MoveList{};
+    update();
+    notifyGameChanged();
+
+    if (engineOpponentEnabled_ && position_.sideToMove() == Color::Black)
+        QTimer::singleShot(0, this, [this] { startEngineMove(); });
+}
+
+void ChessBoardWidget::startEngineMove() {
+    if (!engineOpponentEnabled_ || engineThinking_ || position_.sideToMove() != Color::Black)
+        return;
+
+    engineThinking_ = true;
+    const std::uint64_t requestId = ++engineRequestId_;
+    const std::uint64_t revision = positionRevision_;
+    const Position snapshot = position_;
+    latestExplanation_ = QStringLiteral("IMPERION is searching for its move...");
+    update();
+    notifyGameChanged();
+
+    QThread* worker = QThread::create([this, snapshot, requestId, revision] {
+        imperion::Search search;
+        const imperion::SearchResult result = search.findBestMove(snapshot, 4);
+        QMetaObject::invokeMethod(this, [this, result, requestId, revision] {
+            if (requestId != engineRequestId_ || revision != positionRevision_) return;
+            engineThinking_ = false;
+
+            if (!engineOpponentEnabled_) return;
+            if (!result.hasMove) {
+                latestExplanation_ = QStringLiteral("IMPERION has no legal move.");
                 notifyGameChanged();
                 return;
             }
-        }
-    }
+
+            bool foundLegalMove = false;
+            for (const Move legal : position_.legalMoves()) {
+                if (legal == result.bestMove) {
+                    foundLegalMove = true;
+                    break;
+                }
+            }
+            if (foundLegalMove) {
+                latestExplanation_ = QStringLiteral(
+                    "IMPERION chooses this move after searching depth %1 (%2 nodes).")
+                    .arg(result.completedDepth).arg(result.nodes);
+                applyMove(result.bestMove);
+            } else {
+                latestExplanation_ = QStringLiteral(
+                    "IMPERION returned a move that failed legal-move validation.");
+                notifyGameChanged();
+            }
+        }, Qt::QueuedConnection);
+    });
+    worker->setParent(this);
+    QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start();
 }
 
 void ChessBoardWidget::notifyGameChanged() {
@@ -249,6 +339,10 @@ void ChessBoardWidget::mousePressEvent(QMouseEvent* event) {
     }
     if (event->button() != Qt::LeftButton) {
         QWidget::mousePressEvent(event);
+        return;
+    }
+    if (engineThinking_ || (engineOpponentEnabled_ && position_.sideToMove() == Color::Black)) {
+        event->accept();
         return;
     }
 

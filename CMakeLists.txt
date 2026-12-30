@@ -37,7 +37,7 @@ if(MYCHESS_BUILD_GUI)
             src/gui/chess_board_widget.cpp
             src/gui/chess_board_widget.h
         )
-        target_link_libraries(MyChess PRIVATE mychess_core mychess_options Qt6::Widgets)
+        target_link_libraries(MyChess PRIVATE imperion_search mychess_core mychess_options Qt6::Widgets)
         add_custom_command(TARGET MyChess POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_directory
                     ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:MyChess>/assets

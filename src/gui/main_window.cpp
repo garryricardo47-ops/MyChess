@@ -4,6 +4,7 @@
 
 #include <QFont>
 #include <QFrame>
+#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -41,6 +42,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     auto* subtitle = new QLabel(QStringLiteral("THE MYCHESS ENGINE"), panel);
     subtitle->setStyleSheet(QStringLiteral("color: #9da5b2; font-size: 12px;"));
+
+    auto* engineOpponent = new QCheckBox(QStringLiteral("Play against IMPERION"), panel);
+    engineOpponent->setCursor(Qt::PointingHandCursor);
+    engineOpponent->setStyleSheet(QStringLiteral("color: #e8e2d5; spacing: 8px;"));
+    QObject::connect(engineOpponent, &QCheckBox::toggled,
+                     board_, &ChessBoardWidget::setEngineOpponentEnabled);
 
     auto* statusCaption = new QLabel(QStringLiteral("GAME STATUS"), panel);
     statusCaption->setStyleSheet(QStringLiteral(
@@ -93,6 +100,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     panelLayout->addWidget(title);
     panelLayout->addWidget(subtitle);
+    panelLayout->addWidget(engineOpponent);
     panelLayout->addSpacing(7);
     panelLayout->addWidget(statusCaption);
     panelLayout->addWidget(statusLabel_);

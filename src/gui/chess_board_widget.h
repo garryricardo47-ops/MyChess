@@ -13,17 +13,21 @@
 #include <QWidget>
 
 #include <functional>
+#include <cstdint>
 
 class QPainter;
 class QMouseEvent;
+class QThread;
 
 namespace mychess::gui {
 
 class ChessBoardWidget final : public QWidget {
 public:
     explicit ChessBoardWidget(QWidget* parent = nullptr);
+    ~ChessBoardWidget() override;
 
     void resetGame();
+    void setEngineOpponentEnabled(bool enabled);
 
     using GameChangedCallback =
         std::function<void(const QStringList& moves, const QString& status,
@@ -56,12 +60,18 @@ private:
         "Welcome to MyChess. Select a piece to explore its legal moves.")};
     GameChangedCallback gameChangedCallback_{};
     QHash<char, QPixmap> neoPieces_{};
+    bool engineOpponentEnabled_{false};
+    bool engineThinking_{false};
+    std::uint64_t positionRevision_{0};
+    std::uint64_t engineRequestId_{0};
 
     [[nodiscard]] QRectF boardRect() const noexcept;
     [[nodiscard]] Square squareAt(const QPointF& point) const noexcept;
     [[nodiscard]] QString gameStatus() const;
     void selectSquare(Square square);
     void playSelectedMove(Square destination);
+    void applyMove(const Move& move);
+    void startEngineMove();
     void notifyGameChanged();
     [[nodiscard]] QString explainMove(const Move& move, char movingPiece,
                                       char capturedPiece, bool givesCheck) const;
