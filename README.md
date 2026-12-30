@@ -1,4 +1,6 @@
-# MyChess
+# MyChess — IMPERION
+
+**IMPERION** is the name of the original chess engine being developed inside the MyChess application. It is an independent C++20 engine; it does not use Stockfish to select its moves.
 
 MyChess is an open-source chess engine and desktop chess application developed in C++20.
 

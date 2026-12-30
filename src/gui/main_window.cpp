@@ -14,7 +14,7 @@
 namespace mychess::gui {
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-    setWindowTitle(QStringLiteral("MyChess"));
+    setWindowTitle(QStringLiteral("MyChess — IMPERION"));
     resize(1180, 790);
     setMinimumSize(940, 680);
 
@@ -32,14 +32,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     panelLayout->setContentsMargins(0, 8, 0, 8);
     panelLayout->setSpacing(13);
 
-    auto* title = new QLabel(QStringLiteral("MYCHESS"), panel);
+    auto* title = new QLabel(QStringLiteral("IMPERION"), panel);
     QFont titleFont = title->font();
     titleFont.setPointSize(20);
     titleFont.setBold(true);
     title->setFont(titleFont);
     title->setStyleSheet(QStringLiteral("color: #f3e8d0; letter-spacing: 3px;"));
 
-    auto* subtitle = new QLabel(QStringLiteral("Play. Learn. Improve."), panel);
+    auto* subtitle = new QLabel(QStringLiteral("THE MYCHESS ENGINE"), panel);
     subtitle->setStyleSheet(QStringLiteral("color: #9da5b2; font-size: 12px;"));
 
     auto* statusCaption = new QLabel(QStringLiteral("GAME STATUS"), panel);

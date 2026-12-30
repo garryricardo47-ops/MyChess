@@ -12,7 +12,7 @@ int main(int argc,char** argv) {
   }
   std::cout<<"Nodes: "<<position.perft(depth)<<'\n'; return 0;
  }
- std::cout<<"MyChess Engine v0.3.0\nBitboard move-generation foundation is running.\n\n";
+ std::cout<<"IMPERION Chess Engine v0.1.0\nIMPERION bitboard foundation is running.\n\n";
  std::cout<<position.toAscii();
  std::cout<<"Legal moves from start: "<<position.legalMoves().size()<<'\n';
  std::cout<<"Run with --perft <depth> to benchmark move generation.\n"; return 0;
