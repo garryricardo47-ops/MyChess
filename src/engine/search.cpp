@@ -42,8 +42,7 @@ int Search::evaluate(const mychess::Position& position) noexcept {
                 const int centerDistance = std::abs(3 - file) + std::abs(3 - rank);
                 int positional = 0;
                 if (type == 0) positional = rank * 7 - std::abs(3 - file) * 2;
-                else if (type == 1 || type == 2) positional =  gu
-                    ? 0 : 0;
+                else if (type == 1 || type == 2) positional = 0;
                 score += sign * (PieceValue[static_cast<std::size_t>(type)] + positional);
                 if (type == 1 || type == 2) score -= sign * centerDistance * 4;
             }

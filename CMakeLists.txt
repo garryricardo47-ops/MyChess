@@ -20,7 +20,7 @@ add_library(mychess_core src/core/board.cpp src/core/position.cpp)
 target_include_directories(mychess_core PUBLIC src)
 target_link_libraries(mychess_core PUBLIC mychess_options)
 
-add_executable(MyChessEngine src/engine/main.cpp)
+add_executable(MyChessEngine src/engine/main.cpp src/engine/search.cpp)
 target_link_libraries(MyChessEngine PRIVATE mychess_core mychess_options)
 
 if(MYCHESS_BUILD_GUI)
