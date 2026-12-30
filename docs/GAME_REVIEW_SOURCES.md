@@ -57,3 +57,15 @@ private classifier.
    for the IMPERION playing opponent. Stockfish is GPL-3.0; its corresponding
    license is included with the optional engine package, and the exact upstream
    source tag is linked in the package notice.
+
+
+5. Mite — compact UCI review engine
+   https://github.com/v3ravani/mite-chess-engine
+   https://www.virajravani.in/mite
+
+   Mite is the default Lite Review engine. Its upstream project describes a
+   compact C99 UCI engine and publishes a Windows executable of approximately
+   115 KB under the MIT License. The project's estimated playing strength is
+   experimental rather than a certified rating-list result. The UCI client
+   sends only commands supported by Mite and does not attempt Stockfish-only
+   configuration options.

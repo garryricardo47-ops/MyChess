@@ -1,18 +1,14 @@
-# Windows downloads: MyChess + Stockfish 19
+# Windows downloads: MyChess, Mite Lite Review, and Stockfish 19 Deep Review
 
-The Windows build is intentionally split into two downloads so users who only
-want to play chess do not have to download the separate analysis engine.
+The main MyChess application includes Mite, a compact UCI engine of roughly
+115 KiB, for default Lite Review. Stockfish 19 remains optional for Deep Review.
 
-## 1. Main application
+## 1. Main application (Mite included)
 
 Download the GitHub Actions artifact named **MyChess-Windows-x64** and extract
 it into a folder, for example MyChess/. Run MyChess.exe from that folder.
 
-## 2. Optional Game Review engine
-
-For Stockfish-powered Game Review, also download the artifact named
-**MyChess-Stockfish19-Windows-x64**. Extract it into the same MyChess/ folder.
-The final layout should look like this:
+The main download contains this engine layout:
 
 ```
 MyChess/
@@ -21,26 +17,45 @@ MyChess/
   Qt6Gui.dll
   Qt6Widgets.dll
   ...
+  mite/
+    Mite.exe
+    LICENSE.txt
+    NOTICE.txt
+```
+
+Choose **Lite Review — Mite (~115 KB)** in the app. Mite is found automatically
+in the mite/ folder. No second download is needed.
+
+## 2. Optional Deep Review engine
+
+For Stockfish-powered Deep Review, also download the artifact named
+**MyChess-Stockfish19-Windows-x64**. Extract it into the same MyChess/ folder.
+The final layout should include:
+
+```
+MyChess/
+  MyChess.exe
+  mite/
+    Mite.exe
   stockfish/
     stockfish.exe
     COPYING.txt
     NOTICE.txt
 ```
 
-The first time you choose Review game, MyChess checks this location and starts
-Stockfish 19 automatically. If you put the executable somewhere else, the app
-offers a file picker and remembers your selection.
+Choose **Deep Review — Stockfish 19** in the app. If Stockfish is somewhere
+else, the app lets you locate the executable and remembers its path.
 
 ## Engine responsibilities
 
-- **Stockfish 19** analyzes completed games and supplies the best-move search
-  and position evaluations used by Game Review.
+- **Mite** is the default compact engine for Lite Review.
+- **Stockfish 19** is an optional, stronger engine for Deep Review.
 - **IMPERION** remains MyChess's own playing engine. The Play against IMPERION
-  option continues to use IMPERION, not Stockfish.
+  option continues to use IMPERION, not either review engine.
 
 ## Licensing and provenance
 
-Stockfish is distributed under GPL-3.0. The separate engine artifact includes
-the corresponding license and a notice linking to the exact upstream source
-release. The Stockfish executable is downloaded from the official
-official-stockfish/Stockfish sf_19 release and its SHA-256 is verified in CI.
+Mite is distributed under the MIT License. Its original license and author
+notice are included beside the executable. Stockfish is distributed under
+GPL-3.0; its optional artifact includes the corresponding license and source
+reference.
