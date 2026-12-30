@@ -14,6 +14,8 @@
 #include <QCheckBox>
 #include <QHeaderView>
 #include <QHBoxLayout>
+#include <QIcon>
+#include <QLinearGradient>
 #include <QLabel>
 #include <QListWidget>
 #include <QMessageBox>
@@ -23,6 +25,8 @@
 #include <QPaintEvent>
 #include <QPainterPath>
 #include <QProgressBar>
+#include <QPixmap>
+#include <QPolygonF>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTableWidgetItem>
@@ -31,6 +35,7 @@
 #include <QWidget>
 
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <map>
 #include <vector>
@@ -45,11 +50,160 @@ using imperion::MoveReview;
 
 namespace {
 
+QColor classificationColor(MoveClassification classification) {
+    switch (classification) {
+    case MoveClassification::Brilliant: return QColor("#53c9d2");
+    case MoveClassification::Great: return QColor("#91c957");
+    case MoveClassification::Tricky: return QColor("#b69af0");
+    case MoveClassification::Best: return QColor("#8fca68");
+    case MoveClassification::Excellent: return QColor("#a6c978");
+    case MoveClassification::Good: return QColor("#b5c5a5");
+    case MoveClassification::Book: return QColor("#d8b86c");
+    case MoveClassification::Inaccuracy: return QColor("#e3c34f");
+    case MoveClassification::Mistake: return QColor("#e89a4b");
+    case MoveClassification::Miss: return QColor("#e77b72");
+    case MoveClassification::Blunder: return QColor("#ed626b");
+    }
+    return QColor("#b7c0cb");
+}
+
+QIcon classificationIcon(MoveClassification classification) {
+    const QColor color = classificationColor(classification);
+    QPixmap pixmap(36, 36);
+    pixmap.fill(Qt::transparent);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setRenderHint(QPainter::TextAntialiasing, true);
+
+    QColor backdrop = color;
+    backdrop.setAlpha(34);
+    painter.setPen(QPen(color, 1.5));
+    painter.setBrush(backdrop);
+    painter.drawEllipse(QRectF(2.5, 2.5, 31.0, 31.0));
+
+    painter.setPen(QPen(color, 2.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::NoBrush);
+
+    switch (classification) {
+    case MoveClassification::Brilliant: {
+        QPainterPath diamond;
+        diamond.moveTo(18.0, 6.0);
+        diamond.lineTo(27.0, 18.0);
+        diamond.lineTo(18.0, 30.0);
+        diamond.lineTo(9.0, 18.0);
+        diamond.closeSubpath();
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawPath(diamond);
+        QPainterPath glint;
+        glint.moveTo(18.0, 11.0);
+        glint.lineTo(23.0, 18.0);
+        glint.lineTo(18.0, 25.0);
+        glint.lineTo(13.0, 18.0);
+        glint.closeSubpath();
+        painter.setBrush(QColor("#e9ffff"));
+        painter.drawPath(glint);
+        break;
+    }
+    case MoveClassification::Great: {
+        QPolygonF star;
+        constexpr double pi = 3.14159265358979323846;
+        for (int i = 0; i < 10; ++i) {
+            const double angle = -pi / 2.0 + static_cast<double>(i) * pi / 5.0;
+            const double radius = i % 2 == 0 ? 11.0 : 5.0;
+            star << QPointF(18.0 + std::cos(angle) * radius,
+                            18.0 + std::sin(angle) * radius);
+        }
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawPolygon(star);
+        break;
+    }
+    case MoveClassification::Tricky: {
+        QPainterPath path;
+        path.moveTo(9.0, 22.0);
+        path.lineTo(15.0, 14.0);
+        path.lineTo(20.0, 20.0);
+        path.lineTo(27.0, 11.0);
+        painter.drawPath(path);
+        painter.drawEllipse(QPointF(9.0, 22.0), 2.0, 2.0);
+        painter.drawEllipse(QPointF(27.0, 11.0), 2.0, 2.0);
+        break;
+    }
+    case MoveClassification::Best:
+    case MoveClassification::Excellent:
+    case MoveClassification::Good: {
+        QPainterPath check;
+        check.moveTo(9.0, 18.5);
+        check.lineTo(15.0, 24.0);
+        check.lineTo(27.0, 11.5);
+        painter.drawPath(check);
+        if (classification == MoveClassification::Excellent) {
+            painter.drawArc(QRectF(7.0, 7.0, 22.0, 22.0), 35 * 16, 280 * 16);
+        } else if (classification == MoveClassification::Good) {
+            painter.setPen(QPen(color, 1.6));
+            painter.drawArc(QRectF(8.0, 8.0, 20.0, 20.0), 35 * 16, 280 * 16);
+        }
+        break;
+    }
+    case MoveClassification::Book: {
+        QPainterPath book;
+        book.moveTo(8.0, 11.0);
+        book.cubicTo(12.0, 9.0, 16.0, 10.0, 18.0, 13.0);
+        book.cubicTo(20.0, 10.0, 24.0, 9.0, 28.0, 11.0);
+        book.lineTo(28.0, 25.0);
+        book.cubicTo(24.0, 23.0, 20.0, 24.0, 18.0, 27.0);
+        book.cubicTo(16.0, 24.0, 12.0, 23.0, 8.0, 25.0);
+        book.closeSubpath();
+        painter.drawPath(book);
+        painter.drawLine(QPointF(18.0, 13.0), QPointF(18.0, 27.0));
+        break;
+    }
+    case MoveClassification::Inaccuracy:
+    case MoveClassification::Mistake: {
+        QPolygonF warning;
+        warning << QPointF(18.0, 7.0) << QPointF(29.0, 27.0) << QPointF(7.0, 27.0);
+        painter.setBrush(backdrop);
+        painter.drawPolygon(warning);
+        QFont font = painter.font();
+        font.setBold(true);
+        font.setPointSize(16);
+        painter.setFont(font);
+        painter.drawText(QRectF(11.0, 9.0, 14.0, 17.0), Qt::AlignCenter,
+                         classification == MoveClassification::Inaccuracy
+                             ? QStringLiteral("!") : QStringLiteral("?"));
+        break;
+    }
+    case MoveClassification::Miss: {
+        painter.drawLine(QPointF(11.0, 11.0), QPointF(25.0, 25.0));
+        painter.drawLine(QPointF(25.0, 11.0), QPointF(11.0, 25.0));
+        break;
+    }
+    case MoveClassification::Blunder: {
+        QPainterPath bolt;
+        bolt.moveTo(20.0, 6.0);
+        bolt.lineTo(10.0, 20.0);
+        bolt.lineTo(17.0, 20.0);
+        bolt.lineTo(15.0, 30.0);
+        bolt.lineTo(27.0, 15.0);
+        bolt.lineTo(20.0, 15.0);
+        bolt.closeSubpath();
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawPath(bolt);
+        break;
+    }
+    }
+
+    return QIcon(pixmap);
+}
+
 class EvaluationGraphWidget final : public QWidget {
 public:
     explicit EvaluationGraphWidget(QWidget* parent = nullptr) : QWidget(parent) {
-        setMinimumHeight(112);
-        setMaximumHeight(132);
+        setMinimumHeight(148);
+        setMaximumHeight(170);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     }
 
@@ -63,13 +217,29 @@ protected:
         Q_UNUSED(event);
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing, true);
-        painter.fillRect(rect(), QColor("#252a33"));
+        const QRectF card = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        painter.setPen(QPen(QColor("#303b48"), 1.0));
+        painter.setBrush(QColor("#202731"));
+        painter.drawRoundedRect(card, 12.0, 12.0);
 
-        const QRectF plot = QRectF(rect()).adjusted(42.0, 22.0, -14.0, -19.0);
-        painter.setPen(QColor("#8f99a8"));
-        painter.drawText(QRectF(8.0, 4.0, width() - 16.0, 16.0),
+        painter.setPen(QColor("#dce5ee"));
+        QFont titleFont = painter.font();
+        titleFont.setBold(true);
+        titleFont.setPointSize(9);
+        painter.setFont(titleFont);
+        painter.drawText(QRectF(16.0, 9.0, width() - 32.0, 18.0),
                          Qt::AlignLeft | Qt::AlignVCenter,
-                         QStringLiteral("POSITION EVALUATION  ·  WHITE PERSPECTIVE"));
+                         QStringLiteral("EVALUATION SWING"));
+        painter.setPen(QColor("#8795a5"));
+        QFont subtitleFont = painter.font();
+        subtitleFont.setBold(false);
+        subtitleFont.setPointSize(8);
+        painter.setFont(subtitleFont);
+        painter.drawText(QRectF(width() - 170.0, 9.0, 154.0, 18.0),
+                         Qt::AlignRight | Qt::AlignVCenter,
+                         QStringLiteral("WHITE'S PERSPECTIVE"));
+
+        const QRectF plot = QRectF(rect()).adjusted(48.0, 38.0, -18.0, -20.0);
         if (plot.width() <= 0.0 || plot.height() <= 0.0) return;
 
         const auto yFor = [&plot](double score) {
@@ -77,38 +247,63 @@ protected:
             return plot.center().y() - (bounded / 800.0) * (plot.height() / 2.0);
         };
 
-        painter.setPen(QPen(QColor("#46505e"), 1.0, Qt::DashLine));
+        painter.setPen(QPen(QColor("#394654"), 1.0, Qt::DashLine));
         for (const double level : {-800.0, -400.0, 0.0, 400.0, 800.0}) {
             const qreal y = yFor(level);
             painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
         }
-        painter.setPen(QColor("#aab3c0"));
-        painter.drawText(QRectF(2.0, plot.top() - 7.0, 35.0, 14.0),
+
+        painter.setPen(QColor("#8e9baa"));
+        painter.drawText(QRectF(7.0, plot.top() - 7.0, 34.0, 14.0),
                          Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("+8"));
-        painter.drawText(QRectF(2.0, plot.center().y() - 7.0, 35.0, 14.0),
+        painter.drawText(QRectF(7.0, plot.center().y() - 7.0, 34.0, 14.0),
                          Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("0"));
-        painter.drawText(QRectF(2.0, plot.bottom() - 7.0, 35.0, 14.0),
+        painter.drawText(QRectF(7.0, plot.bottom() - 7.0, 34.0, 14.0),
                          Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("−8"));
 
         if (scores_.empty()) {
-            painter.setPen(QColor("#9da5b2"));
+            painter.setPen(QColor("#9da9b7"));
             painter.drawText(plot, Qt::AlignCenter, QStringLiteral("No evaluation data"));
             return;
         }
 
-        QPainterPath path;
+        QPainterPath linePath;
         for (std::size_t i = 0; i < scores_.size(); ++i) {
             const qreal x = scores_.size() == 1
                 ? plot.center().x()
                 : plot.left() + static_cast<qreal>(i) * plot.width() /
                     static_cast<qreal>(scores_.size() - 1);
             const QPointF point(x, yFor(scores_[i]));
-            if (i == 0) path.moveTo(point);
-            else path.lineTo(point);
+            if (i == 0) linePath.moveTo(point);
+            else linePath.lineTo(point);
         }
-        painter.setPen(QPen(QColor("#91c86b"), 2.2, Qt::SolidLine,
+
+        QPainterPath areaPath = linePath;
+        const qreal lastX = scores_.size() == 1 ? plot.center().x() : plot.right();
+        const qreal firstX = scores_.size() == 1 ? plot.center().x() : plot.left();
+        areaPath.lineTo(lastX, plot.bottom());
+        areaPath.lineTo(firstX, plot.bottom());
+        areaPath.closeSubpath();
+        QLinearGradient fill(plot.topLeft(), plot.bottomLeft());
+        fill.setColorAt(0.0, QColor(145, 201, 98, 72));
+        fill.setColorAt(1.0, QColor(145, 201, 98, 3));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(fill);
+        painter.drawPath(areaPath);
+
+        QLinearGradient lineColor(plot.topLeft(), plot.bottomLeft());
+        lineColor.setColorAt(0.0, QColor("#a6d86d"));
+        lineColor.setColorAt(1.0, QColor("#79b65d"));
+        painter.setPen(QPen(QBrush(lineColor), 2.6, Qt::SolidLine,
                             Qt::RoundCap, Qt::RoundJoin));
-        painter.drawPath(path);
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPath(linePath);
+
+        const double lastScore = scores_.back();
+        const QPointF lastPoint(lastX, yFor(lastScore));
+        painter.setPen(QPen(QColor("#d6edb7"), 2.0));
+        painter.setBrush(QColor("#8fc75f"));
+        painter.drawEllipse(lastPoint, 4.0, 4.0);
     }
 
 private:
@@ -289,80 +484,201 @@ void MainWindow::startGameReview() {
     QDialog dialog(this);
     dialog.setWindowTitle(QStringLiteral("IMPERION — Game Review"));
     dialog.setWindowFlag(Qt::WindowContextHelpButtonHint, false);
-    dialog.resize(1100, 680);
+    dialog.resize(1240, 850);
+    dialog.setMinimumSize(1000, 700);
+    dialog.setStyleSheet(QStringLiteral(
+        "QDialog { background: #171c23; color: #e7edf4; }"
+        "QLabel { color: #dce4ed; }"
+        "QPushButton { background: #303b48; color: #e8eef5; border: 1px solid #465465;"
+        " border-radius: 7px; padding: 8px 18px; font-weight: 600; }"
+        "QPushButton:hover { background: #3b4857; border-color: #65778b; }"
+        "QPushButton:pressed { background: #26313d; }"));
 
     auto* layout = new QVBoxLayout(&dialog);
-    layout->setContentsMargins(18, 16, 18, 14);
-    layout->setSpacing(10);
+    layout->setContentsMargins(22, 18, 22, 16);
+    layout->setSpacing(12);
 
-    auto* heading = new QLabel(QStringLiteral("IMPERION GAME REVIEW"), &dialog);
+    auto* hero = new QFrame(&dialog);
+    hero->setObjectName(QStringLiteral("reviewHero"));
+    hero->setStyleSheet(QStringLiteral(
+        "QFrame#reviewHero { background: #202832; border: 1px solid #354251; border-radius: 12px; }"));
+    auto* heroLayout = new QHBoxLayout(hero);
+    heroLayout->setContentsMargins(18, 14, 18, 14);
+    heroLayout->setSpacing(16);
+
+    auto* headingStack = new QVBoxLayout();
+    headingStack->setSpacing(3);
+    auto* eyebrow = new QLabel(QStringLiteral("IMPERION  /  POST-GAME ANALYSIS"), hero);
+    eyebrow->setStyleSheet(QStringLiteral(
+        "color: #91b86e; font-size: 9px; font-weight: 800; letter-spacing: 1.8px;"));
+    auto* heading = new QLabel(QStringLiteral("Game review"), hero);
     QFont headingFont = heading->font();
-    headingFont.setPointSize(17);
+    headingFont.setPointSize(22);
     headingFont.setBold(true);
     heading->setFont(headingFont);
-    heading->setStyleSheet(QStringLiteral("color: #f3e8d0; letter-spacing: 2px;"));
+    heading->setStyleSheet(QStringLiteral("color: #f1f5f9;"));
+    auto* subheading = new QLabel(
+        QStringLiteral("Understand every decision. Find the turning points. Improve your next game."),
+        hero);
+    subheading->setStyleSheet(QStringLiteral("color: #9eacba; font-size: 11px;"));
+    headingStack->addWidget(eyebrow);
+    headingStack->addWidget(heading);
+    headingStack->addWidget(subheading);
+    heroLayout->addLayout(headingStack, 1);
 
-    auto* progressText = new QLabel(QStringLiteral("Analyzing the game with IMPERION..."), &dialog);
-    progressText->setStyleSheet(QStringLiteral("color: #c3cbd6;"));
-    auto* progress = new QProgressBar(&dialog);
+    auto* depthChip = new QLabel(QStringLiteral("ENGINE DEPTH  %1").arg(depth), hero);
+    depthChip->setAlignment(Qt::AlignCenter);
+    depthChip->setStyleSheet(QStringLiteral(
+        "color: #c7d5e4; background: #2b3744; border: 1px solid #435365;"
+        " border-radius: 8px; padding: 8px 12px; font-size: 10px; font-weight: 700;"));
+    heroLayout->addWidget(depthChip, 0, Qt::AlignVCenter);
+    layout->addWidget(hero);
+
+    auto* progressPanel = new QWidget(&dialog);
+    auto* progressLayout = new QHBoxLayout(progressPanel);
+    progressLayout->setContentsMargins(2, 0, 2, 0);
+    progressLayout->setSpacing(12);
+    auto* progressText = new QLabel(QStringLiteral("Preparing analysis..."), progressPanel);
+    progressText->setMinimumWidth(190);
+    progressText->setStyleSheet(QStringLiteral("color: #9eacba; font-size: 10px;"));
+    auto* progress = new QProgressBar(progressPanel);
     progress->setRange(0, static_cast<int>(moves.size()));
     progress->setValue(0);
-    progress->setTextVisible(true);
+    progress->setTextVisible(false);
+    progress->setFixedHeight(7);
     progress->setStyleSheet(QStringLiteral(
-        "QProgressBar { background: #252a33; color: #e8e2d5; border: 1px solid #3b424e;"
-        " border-radius: 5px; text-align: center; min-height: 16px; }"
-        "QProgressBar::chunk { background: #81b64c; border-radius: 4px; }"));
+        "QProgressBar { background: #2a333e; border: none; border-radius: 3px; }"
+        "QProgressBar::chunk { background: #91c85f; border-radius: 3px; }"));
+    progressLayout->addWidget(progressText);
+    progressLayout->addWidget(progress, 1);
+    layout->addWidget(progressPanel);
 
-    auto* summary = new QLabel(QStringLiteral("The report will appear here when analysis finishes."), &dialog);
-    summary->setWordWrap(true);
-    summary->setStyleSheet(QStringLiteral(
-        "color: #e8e2d5; background: #2a302b; border: 1px solid #465343;"
-        " border-radius: 8px; padding: 10px;"));
+    auto makeMetricCard = [&dialog](const QString& title, const QString& initialValue,
+                                    const QString& accent) {
+        auto* card = new QFrame(&dialog);
+        card->setObjectName(QStringLiteral("reviewMetric"));
+        card->setMinimumHeight(82);
+        card->setStyleSheet(QStringLiteral(
+            "QFrame#reviewMetric { background: #202832; border: 1px solid #344150; border-radius: 10px; }"));
+        auto* cardLayout = new QVBoxLayout(card);
+        cardLayout->setContentsMargins(13, 10, 13, 10);
+        cardLayout->setSpacing(4);
+        auto* label = new QLabel(title.toUpper(), card);
+        label->setStyleSheet(QStringLiteral(
+            "color: #8998a8; font-size: 8px; font-weight: 800; letter-spacing: 1.1px;"));
+        auto* value = new QLabel(initialValue, card);
+        value->setWordWrap(true);
+        value->setStyleSheet(QStringLiteral("color: %1; font-size: 17px; font-weight: 700;").arg(accent));
+        cardLayout->addWidget(label);
+        cardLayout->addWidget(value, 1, Qt::AlignVCenter);
+        return std::pair<QFrame*, QLabel*>{card, value};
+    };
 
-    auto* evaluationGraph = new EvaluationGraphWidget(&dialog);
+    auto* metricsPanel = new QWidget(&dialog);
+    auto* metricsLayout = new QHBoxLayout(metricsPanel);
+    metricsLayout->setContentsMargins(0, 0, 0, 0);
+    metricsLayout->setSpacing(9);
+
+    const auto [openingCard, openingValue] =
+        makeMetricCard(QStringLiteral("Opening"), QStringLiteral("Identifying..."), "#e8d6a6");
+    const auto [pliesCard, pliesValue] =
+        makeMetricCard(QStringLiteral("Moves analyzed"), QString::number(moves.size()), "#edf3f8");
+    const auto [whiteCard, whiteValue] =
+        makeMetricCard(QStringLiteral("White precision"), QStringLiteral("—"), "#a7d77b");
+    const auto [blackCard, blackValue] =
+        makeMetricCard(QStringLiteral("Black precision"), QStringLiteral("—"), "#9fc6eb");
+    const auto [nodesCard, nodesValue] =
+        makeMetricCard(QStringLiteral("Search nodes"), QStringLiteral("—"), "#c5b4ef");
+    metricsLayout->addWidget(openingCard, 2);
+    metricsLayout->addWidget(pliesCard, 1);
+    metricsLayout->addWidget(whiteCard, 1);
+    metricsLayout->addWidget(blackCard, 1);
+    metricsLayout->addWidget(nodesCard, 1);
+    layout->addWidget(metricsPanel);
+
+    auto* graph = new EvaluationGraphWidget(&dialog);
+    layout->addWidget(graph);
+
+    auto* movesHeader = new QHBoxLayout();
+    auto* movesTitle = new QLabel(QStringLiteral("MOVE-BY-MOVE REVIEW"), &dialog);
+    movesTitle->setStyleSheet(QStringLiteral(
+        "color: #dfe7ef; font-size: 10px; font-weight: 800; letter-spacing: 1.2px;"));
+    auto* moveCount = new QLabel(QStringLiteral("%1 plies").arg(moves.size()), &dialog);
+    moveCount->setStyleSheet(QStringLiteral("color: #8291a1; font-size: 10px;"));
+    movesHeader->addWidget(movesTitle);
+    movesHeader->addStretch(1);
+    movesHeader->addWidget(moveCount);
+    layout->addLayout(movesHeader);
+
     auto* table = new QTableWidget(&dialog);
     table->setColumnCount(8);
     table->setHorizontalHeaderLabels({
-        QStringLiteral("Move"), QStringLiteral("Side"), QStringLiteral("Played"),
-        QStringLiteral("Classification"), QStringLiteral("Best move"),
+        QStringLiteral("#"), QStringLiteral("Side"), QStringLiteral("Played"),
+        QStringLiteral("Move rating"), QStringLiteral("Best move"),
         QStringLiteral("EP loss"), QStringLiteral("Evaluation"),
-        QStringLiteral("IMPERION's explanation")
+        QStringLiteral("Why it matters")
     });
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setAlternatingRowColors(true);
+    table->setShowGrid(false);
+    table->setWordWrap(true);
+    table->setIconSize(QSize(25, 25));
     table->verticalHeader()->setVisible(false);
-    table->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Stretch);
+    table->verticalHeader()->setDefaultSectionSize(46);
+    table->horizontalHeader()->setHighlightSections(false);
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    table->setColumnWidth(0, 54);
+    table->setColumnWidth(1, 70);
+    table->setColumnWidth(2, 72);
+    table->setColumnWidth(3, 142);
+    table->setColumnWidth(4, 84);
+    table->setColumnWidth(5, 78);
+    table->setColumnWidth(6, 112);
     table->setStyleSheet(QStringLiteral(
-        "QTableWidget { background: #252a33; alternate-background-color: #2c323d;"
-        " color: #e8e2d5; gridline-color: #414957; border: 1px solid #3b424e; }"
-        "QHeaderView::section { background: #343a45; color: #dce3ec; padding: 7px;"
-        " border: 0; border-bottom: 1px solid #505968; font-weight: 700; }"
-        "QTableWidget::item { padding: 5px; }"));
+        "QTableWidget { background: #1c232c; alternate-background-color: #222b35;"
+        " color: #dce4ed; border: 1px solid #344150; border-radius: 9px;"
+        " outline: 0; selection-background-color: #344b5e; selection-color: #ffffff; }"
+        "QHeaderView::section { background: #283440; color: #95a5b5; padding: 10px 7px;"
+        " border: none; border-bottom: 1px solid #3b4a59; font-size: 8px;"
+        " font-weight: 800; letter-spacing: 0.7px; }"
+        "QTableWidget::item { padding: 6px 7px; border: none; }"
+        "QTableWidget::item:selected { background: #344b5e; }"
+        "QScrollBar:vertical { background: #1c232c; width: 10px; margin: 2px; }"
+        "QScrollBar::handle:vertical { background: #455464; border-radius: 4px; min-height: 24px; }"
+        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"));
+    layout->addWidget(table, 1);
+
+    auto* counts = new QLabel(QStringLiteral("MOVE QUALITY  ·  Waiting for analysis"), &dialog);
+    counts->setWordWrap(true);
+    counts->setStyleSheet(QStringLiteral(
+        "color: #aab7c5; background: #202832; border: 1px solid #344150;"
+        " border-radius: 8px; padding: 9px 12px; font-size: 9px;"));
+    layout->addWidget(counts);
 
     auto* disclaimer = new QLabel(&dialog);
     disclaimer->setWordWrap(true);
-    disclaimer->setStyleSheet(QStringLiteral("color: #9da5b2; font-size: 10px;"));
+    disclaimer->setStyleSheet(QStringLiteral("color: #778696; font-size: 9px;"));
+    layout->addWidget(disclaimer);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    buttons->button(QDialogButtonBox::Close)->setDefault(true);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::accept);
-
-    layout->addWidget(heading);
-    layout->addWidget(progressText);
-    layout->addWidget(progress);
-    layout->addWidget(summary);
-    layout->addWidget(evaluationGraph);
-    layout->addWidget(table, 1);
-    layout->addWidget(disclaimer);
     layout->addWidget(buttons);
 
     QPointer<QDialog> dialogPointer(&dialog);
     QPointer<QLabel> progressTextPointer(progressText);
     QPointer<QProgressBar> progressPointer(progress);
-    QPointer<QLabel> summaryPointer(summary);
-    QPointer<EvaluationGraphWidget> evaluationGraphPointer(evaluationGraph);
+    QPointer<QLabel> openingValuePointer(openingValue);
+    QPointer<QLabel> pliesValuePointer(pliesValue);
+    QPointer<QLabel> whiteValuePointer(whiteValue);
+    QPointer<QLabel> blackValuePointer(blackValue);
+    QPointer<QLabel> nodesValuePointer(nodesValue);
+    QPointer<EvaluationGraphWidget> graphPointer(graph);
     QPointer<QTableWidget> tablePointer(table);
+    QPointer<QLabel> countsPointer(counts);
     QPointer<QLabel> disclaimerPointer(disclaimer);
 
     reviewRunning_ = true;
@@ -371,7 +687,9 @@ void MainWindow::startGameReview() {
     QThread* worker = QThread::create(
         [this, positions, moves, depth, openingsDirectory,
          progressTextPointer, progressPointer, dialogPointer,
-         summaryPointer, evaluationGraphPointer, tablePointer, disclaimerPointer] {
+         openingValuePointer, pliesValuePointer, whiteValuePointer,
+         blackValuePointer, nodesValuePointer, graphPointer,
+         tablePointer, countsPointer, disclaimerPointer] {
             GameReview analyzer;
             const GameReviewReport report = analyzer.analyze(
                 positions, moves, depth, openingsDirectory,
@@ -385,7 +703,7 @@ void MainWindow::startGameReview() {
                             }
                             if (progressTextPointer) {
                                 progressTextPointer->setText(
-                                    QStringLiteral("Analyzing move %1 of %2...")
+                                    QStringLiteral("Analyzing move %1 of %2")
                                         .arg(static_cast<qulonglong>(completed))
                                         .arg(static_cast<qulonglong>(total)));
                             }
@@ -394,7 +712,9 @@ void MainWindow::startGameReview() {
 
             QMetaObject::invokeMethod(this,
                 [this, report, dialogPointer, progressTextPointer, progressPointer,
-                 summaryPointer, evaluationGraphPointer, tablePointer, disclaimerPointer] {
+                 openingValuePointer, pliesValuePointer, whiteValuePointer,
+                 blackValuePointer, nodesValuePointer, graphPointer,
+                 tablePointer, countsPointer, disclaimerPointer] {
                     reviewRunning_ = false;
                     if (reviewButton_) reviewButton_->setEnabled(true);
                     if (!dialogPointer) return;
@@ -404,49 +724,59 @@ void MainWindow::startGameReview() {
                     }
                     if (progressTextPointer) {
                         progressTextPointer->setText(
-                            report.complete ? QStringLiteral("Analysis complete.")
-                                            : QStringLiteral("Analysis could not be completed."));
+                            report.complete ? QStringLiteral("Analysis complete")
+                                            : QStringLiteral("Analysis could not be completed"));
                     }
 
                     if (!report.error.empty()) {
-                        if (summaryPointer) {
-                            summaryPointer->setText(QString::fromStdString(report.error));
+                        if (openingValuePointer) {
+                            openingValuePointer->setText(QStringLiteral("Unavailable"));
+                        }
+                        if (countsPointer) {
+                            countsPointer->setText(QString::fromStdString(report.error));
                         }
                         if (disclaimerPointer) disclaimerPointer->clear();
                         return;
                     }
 
-                    std::map<std::string, int> counts;
+                    std::map<std::string, int> countsByClassification;
                     for (const MoveReview& move : report.moves) {
-                        ++counts[GameReview::classificationName(move.classification)];
+                        ++countsByClassification[GameReview::classificationName(move.classification)];
                     }
 
                     QString opening = QStringLiteral("Opening not identified");
                     if (!report.openingName.empty()) {
-                        opening = QStringLiteral("%1 %2")
+                        opening = QStringLiteral("%1 · %2")
                             .arg(QString::fromStdString(report.openingEco),
                                  QString::fromStdString(report.openingName));
                     }
 
-                    QString countText;
-                    for (const auto& [name, count] : counts) {
-                        if (!countText.isEmpty()) countText += QStringLiteral("   •   ");
-                        countText += QStringLiteral("%1: %2")
-                            .arg(QString::fromStdString(name)).arg(count);
+                    if (openingValuePointer) openingValuePointer->setText(opening);
+                    if (pliesValuePointer) {
+                        pliesValuePointer->setText(QString::number(report.moves.size()));
+                    }
+                    if (whiteValuePointer) {
+                        whiteValuePointer->setText(
+                            QStringLiteral("%1%").arg(report.whitePrecision, 0, 'f', 1));
+                    }
+                    if (blackValuePointer) {
+                        blackValuePointer->setText(
+                            QStringLiteral("%1%").arg(report.blackPrecision, 0, 'f', 1));
+                    }
+                    if (nodesValuePointer) {
+                        nodesValuePointer->setText(
+                            QString::number(static_cast<qulonglong>(report.totalNodes)));
                     }
 
-                    if (summaryPointer) {
-                        summaryPointer->setText(
-                            QStringLiteral("%1   |   %2 plies   |   White precision %3%   |   Black precision %4%   |   %5 nodes\n%6")
-                                .arg(opening)
-                                .arg(static_cast<qulonglong>(report.moves.size()))
-                                .arg(report.whitePrecision, 0, 'f', 1)
-                                .arg(report.blackPrecision, 0, 'f', 1)
-                                .arg(static_cast<qulonglong>(report.totalNodes))
-                                .arg(countText));
+                    QString countText = QStringLiteral("MOVE QUALITY");
+                    for (const auto& [name, count] : countsByClassification) {
+                        countText += QStringLiteral("     ·     %1  %2")
+                            .arg(QString::fromStdString(name))
+                            .arg(count);
                     }
+                    if (countsPointer) countsPointer->setText(countText);
 
-                    if (evaluationGraphPointer) {
+                    if (graphPointer) {
                         std::vector<double> whiteScores;
                         whiteScores.reserve(report.moves.size() + 1);
                         whiteScores.push_back(0.0);
@@ -455,7 +785,7 @@ void MainWindow::startGameReview() {
                             whiteScores.push_back(reviewedMove.side == mychess::Color::White
                                 ? score : -score);
                         }
-                        evaluationGraphPointer->setWhiteScores(std::move(whiteScores));
+                        graphPointer->setWhiteScores(std::move(whiteScores));
                     }
 
                     if (tablePointer) {
@@ -465,67 +795,69 @@ void MainWindow::startGameReview() {
                             const int row = static_cast<int>(index);
                             const QString moveNumber = QStringLiteral("%1%2")
                                 .arg(static_cast<qulonglong>((move.ply + 1) / 2))
-                                .arg(move.side == Color::White ? QStringLiteral(".")
-                                                               : QStringLiteral("..."));
-                            const QString side = move.side == Color::White
+                                .arg(move.side == mychess::Color::White
+                                         ? QStringLiteral(".") : QStringLiteral("..."));
+                            const QString side = move.side == mychess::Color::White
                                 ? QStringLiteral("White") : QStringLiteral("Black");
-                            const QString classification =
-                                QStringLiteral("%1 %2")
-                                    .arg(QString::fromLatin1(
-                                        GameReview::classificationSymbol(move.classification)))
-                                    .arg(QString::fromLatin1(
-                                        GameReview::classificationName(move.classification))).trimmed();
                             const QString evaluation =
-                                QStringLiteral("%1 → %2")
+                                QStringLiteral("%1  →  %2")
                                     .arg(move.bestScoreCp / 100.0, 0, 'f', 2)
                                     .arg(move.playedScoreCp / 100.0, 0, 'f', 2);
+
                             const std::array<QString, 8> cells{
                                 moveNumber,
                                 side,
                                 QString::fromStdString(move.san),
-                                classification,
+                                QString::fromLatin1(GameReview::classificationName(move.classification)),
                                 QString::fromStdString(move.bestSan),
                                 QStringLiteral("%1%").arg(move.expectedPointsLost * 100.0, 0, 'f', 1),
                                 evaluation,
                                 QString::fromStdString(move.explanation)
                             };
+
                             for (int column = 0; column < static_cast<int>(cells.size()); ++column) {
                                 auto* item = new QTableWidgetItem(cells[static_cast<std::size_t>(column)]);
-                                if (column == 0 || column == 1 || column == 3 ||
-                                    column == 4 || column == 5 || column == 6) {
-                                    item->setTextAlignment(Qt::AlignCenter);
-                                }
-                                if (column == 3) {
-                                    QColor labelColor(QStringLiteral("#dce3ec"));
-                                    switch (move.classification) {
-                                    case MoveClassification::Brilliant: labelColor = QColor("#3fc4c8"); break;
-                                    case MoveClassification::Great: labelColor = QColor("#93c56c"); break;
-                                    case MoveClassification::Tricky: labelColor = QColor("#b99be8"); break;
-                                    case MoveClassification::Best: labelColor = QColor("#8ecf80"); break;
-                                    case MoveClassification::Excellent: labelColor = QColor("#a8c98d"); break;
-                                    case MoveClassification::Good: labelColor = QColor("#c5d0b7"); break;
-                                    case MoveClassification::Book: labelColor = QColor("#d5c18a"); break;
-                                    case MoveClassification::Inaccuracy: labelColor = QColor("#e4c36d"); break;
-                                    case MoveClassification::Mistake: labelColor = QColor("#e99b58"); break;
-                                    case MoveClassification::Miss: labelColor = QColor("#e77d64"); break;
-                                    case MoveClassification::Blunder: labelColor = QColor("#ef6262"); break;
-                                    }
-                                    item->setForeground(labelColor);
+                                if (column != 7) item->setTextAlignment(Qt::AlignCenter);
+
+                                if (column == 0) {
+                                    item->setForeground(QColor("#8291a1"));
+                                } else if (column == 1) {
+                                    item->setForeground(move.side == mychess::Color::White
+                                        ? QColor("#e7dcc9") : QColor("#a9c2dc"));
+                                } else if (column == 2) {
+                                    QFont font = item->font();
+                                    font.setBold(true);
+                                    font.setPointSize(font.pointSize() + 1);
+                                    item->setFont(font);
+                                    item->setForeground(QColor("#f1f5f9"));
+                                } else if (column == 3) {
+                                    const QColor accent = classificationColor(move.classification);
+                                    item->setIcon(classificationIcon(move.classification));
+                                    item->setForeground(accent);
+                                    item->setBackground(QColor(accent.red(), accent.green(), accent.blue(), 22));
                                     QFont font = item->font();
                                     font.setBold(true);
                                     item->setFont(font);
+                                } else if (column == 4) {
+                                    item->setForeground(QColor("#a9c6e2"));
+                                } else if (column == 5) {
+                                    item->setForeground(classificationColor(move.classification));
+                                } else if (column == 6) {
+                                    item->setForeground(QColor("#aebbc8"));
+                                } else {
+                                    item->setForeground(QColor("#a5b1be"));
                                 }
+
                                 tablePointer->setItem(row, column, item);
                             }
                         }
-                        tablePointer->resizeColumnsToContents();
-                        tablePointer->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Stretch);
+                        tablePointer->resizeRowsToContents();
                     }
 
                     QString note = QStringLiteral(
-                        "IMPERION's expected-points estimate is derived from centipawn scores using a documented logistic approximation. "
-                        "Chess.com's rating-based conversion and CAPS2 accuracy formula are not fully public, so these figures are not expected "
-                        "to match Chess.com exactly. Book labels use the bundled Lichess CC0 opening dataset.");
+                        "IMPERION uses its own search and a documented expected-points approximation. "
+                        "The rating labels and visual language are inspired by modern chess game-review tools; "
+                        "precision is not Chess.com's proprietary CAPS2 accuracy score.");
                     if (!report.warning.empty()) {
                         note += QStringLiteral("  ") + QString::fromStdString(report.warning);
                     }
