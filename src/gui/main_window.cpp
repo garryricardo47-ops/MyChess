@@ -73,8 +73,8 @@ protected:
         if (plot.width() <= 0.0 || plot.height() <= 0.0) return;
 
         const auto yFor = [&plot](double score) {
-            const double bounded = std::clamp(score, -Limit, Limit);
-            return plot.center().y() - (bounded / Limit) * (plot.height() / 2.0);
+            const double bounded = std::clamp(score, -800.0, 800.0);
+            return plot.center().y() - (bounded / 800.0) * (plot.height() / 2.0);
         };
 
         painter.setPen(QPen(QColor("#46505e"), 1.0, Qt::DashLine));
@@ -371,7 +371,7 @@ void MainWindow::startGameReview() {
     QThread* worker = QThread::create(
         [this, positions, moves, depth, openingsDirectory,
          progressTextPointer, progressPointer, dialogPointer,
-         summaryPointer, tablePointer, disclaimerPointer] {
+         summaryPointer, evaluationGraphPointer, tablePointer, disclaimerPointer] {
             GameReview analyzer;
             const GameReviewReport report = analyzer.analyze(
                 positions, moves, depth, openingsDirectory,
