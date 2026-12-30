@@ -12,13 +12,15 @@ Move explanations are currently generated from move type and immediate board eve
 
 ## IMPERION engine status
 
-The first search implementation is now available in the engine executable:
-- Iterative deepening (depth 1 through the requested limit).
-- Negamax search with alpha-beta pruning.
-- Basic material and piece-square evaluation.
-- Capture and promotion move ordering.
+The engine now includes:
+- Iterative deepening with negamax and alpha-beta pruning.
+- A Zobrist-hashed transposition table with exact/lower/upper bounds.
+- Quiescence search that resolves checks and tactical captures beyond the nominal depth.
+- Move ordering using transposition-table moves, MVV-LVA-style capture scores, promotions, killer moves, and history heuristics.
+- Material, bishop-pair, pawn-structure, passed-pawn, rook-file, and piece-square evaluation.
+- A principal variation and node counter for search inspection.
 
-This is an early playable search foundation, not a claim of grandmaster strength. Transposition tables, quiescence search, stronger evaluation, time management, UCI, and extensive tactical testing remain future work.
+This is an early search engine, not a claim of grandmaster strength. Transposition tables, quiescence search, stronger evaluation, time management, UCI, and extensive tactical testing remain future work.
 
 Run a search from the initial position:
 

@@ -16,7 +16,7 @@ int main(int argc, char** argv) {
         int depth = 0;
         const std::string_view value(argv[2]);
         const auto [ptr, error] = std::from_chars(value.data(), value.data() + value.size(), depth);
-        if (error != std::errc{} || ptr != value.data() + value.size() || depth < 0 || depth > 8) {
+        if (error != std::errc{} || ptr != value.data() + value.size() || depth < 0 || depth > 12) {
             std::cerr << "Usage: IMPERION --perft <depth 0..8>\n";
             return 2;
         }
@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
         const std::string_view value(argv[2]);
         const auto [ptr, error] = std::from_chars(value.data(), value.data() + value.size(), depth);
         if (error != std::errc{} || ptr != value.data() + value.size() || depth < 1 || depth > 8) {
-            std::cerr << "Usage: IMPERION --search <depth 1..8>\n";
+            std::cerr << "Usage: IMPERION --search <depth 1..12>\n";
             return 2;
         }
         imperion::Search search;
