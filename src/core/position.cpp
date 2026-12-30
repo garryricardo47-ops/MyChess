@@ -1,6 +1,8 @@
 #include "core/position.h"
 
 #include <cstdlib>
+#include <charconv>
+#include <limits>
 #include <initializer_list>
 #include <sstream>
 
@@ -18,6 +20,118 @@ void addPawnMove(MoveList& moves,Square from,Square to,bool promotion) {
 void MoveList::push(Move move) noexcept { if(size_<moves_.size())moves_[size_++]=move; }
 void Position::put(Color c,PieceType p,Square s) noexcept { const auto ci=colorIndex(c); const Bitboard b=squareBit(s); pieces_[ci][typeIndex(p)]|=b; occupancy_[ci]|=b; }
 void Position::remove(Color c,PieceType p,Square s) noexcept { const auto ci=colorIndex(c); const Bitboard b=squareBit(s); pieces_[ci][typeIndex(p)]&=~b; occupancy_[ci]&=~b; }
+std::optional<Position> Position::fromFen(std::string_view fen) {
+ std::istringstream input{std::string(fen)};
+ std::array<std::string,6> fields{};
+ for(auto& field:fields) if(!(input>>field)) return std::nullopt;
+ std::string extra; if(input>>extra) return std::nullopt;
+
+ Position candidate;
+ candidate.pieces_={}; candidate.occupancy_={};
+ candidate.castlingRights_=0; candidate.enPassantSquare_=64;
+ candidate.halfmoveClock_=0; candidate.fullmoveNumber_=1;
+
+ int rank=7,file=0; std::array<int,2> kingCount{};
+ for(const char symbol:fields[0]) {
+  if(symbol=='/') { if(file!=8||rank==0)return std::nullopt; --rank; file=0; continue; }
+  if(symbol>='1'&&symbol<='8') { file+=symbol-'0'; if(file>8)return std::nullopt; continue; }
+  Color color=Color::White; PieceType type=PieceType::Pawn; bool valid=true;
+  switch(static_cast<char>(symbol>='a'&&symbol<='z'?symbol-'a'+'A':symbol)) {
+   case 'P':type=PieceType::Pawn;break; case 'N':type=PieceType::Knight;break;
+   case 'B':type=PieceType::Bishop;break; case 'R':type=PieceType::Rook;break;
+   case 'Q':type=PieceType::Queen;break; case 'K':type=PieceType::King;break;
+   default:valid=false;break;
+  }
+  if(!valid||file>=8||rank<0)return std::nullopt;
+  if(symbol>='a'&&symbol<='z')color=Color::Black;
+  candidate.put(color,type,makeSquare(file,rank));
+  if(type==PieceType::King)++kingCount[colorIndex(color)];
+  ++file;
+ }
+ if(rank!=0||file!=8||kingCount[0]!=1||kingCount[1]!=1)return std::nullopt;
+
+ if(fields[1]=="w")candidate.sideToMove_=Color::White;
+ else if(fields[1]=="b")candidate.sideToMove_=Color::Black;
+ else return std::nullopt;
+
+ if(fields[2]!="-") {
+  std::array<bool,4> seen{};
+  for(const char right:fields[2]) {
+   std::size_t index=4;
+   std::uint8_t bit=0;
+   switch(right) {
+    case 'K':index=0;bit=WhiteKingSide;break;
+    case 'Q':index=1;bit=WhiteQueenSide;break;
+    case 'k':index=2;bit=BlackKingSide;break;
+    case 'q':index=3;bit=BlackQueenSide;break;
+    default:return std::nullopt;
+   }
+   if(seen[index])return std::nullopt;
+   seen[index]=true; candidate.castlingRights_|=bit;
+  }
+ }
+ if((candidate.castlingRights_&WhiteKingSide)&&
+    (candidate.pieceAt(makeSquare(4,0))!='K'||candidate.pieceAt(makeSquare(7,0))!='R'))return std::nullopt;
+ if((candidate.castlingRights_&WhiteQueenSide)&&
+    (candidate.pieceAt(makeSquare(4,0))!='K'||candidate.pieceAt(makeSquare(0,0))!='R'))return std::nullopt;
+ if((candidate.castlingRights_&BlackKingSide)&&
+    (candidate.pieceAt(makeSquare(4,7))!='k'||candidate.pieceAt(makeSquare(7,7))!='r'))return std::nullopt;
+ if((candidate.castlingRights_&BlackQueenSide)&&
+    (candidate.pieceAt(makeSquare(4,7))!='k'||candidate.pieceAt(makeSquare(0,7))!='r'))return std::nullopt;
+
+ if(fields[3]!="-") {
+  if(fields[3].size()!=2||fields[3][0]<'a'||fields[3][0]>'h')return std::nullopt;
+  const char expectedRank=candidate.sideToMove_==Color::White?'6':'3';
+  if(fields[3][1]!=expectedRank)return std::nullopt;
+  const Square ep=makeSquare(fields[3][0]-'a',fields[3][1]-'1');
+  if(candidate.pieceAt(ep)!='.')return std::nullopt;
+  const Square captured=static_cast<Square>(static_cast<int>(ep)+
+      (candidate.sideToMove_==Color::White?-8:8));
+  if(candidate.pieceAt(captured)!=(candidate.sideToMove_==Color::White?'p':'P'))return std::nullopt;
+  candidate.enPassantSquare_=ep;
+ }
+
+ const auto parseClock=[](const std::string& text,std::uint16_t& value,bool allowZero) {
+  unsigned int parsed=0;
+  const auto [ptr,error]=std::from_chars(text.data(),text.data()+text.size(),parsed);
+  if(error!=std::errc{}||ptr!=text.data()+text.size()||parsed>65535U||(!allowZero&&parsed==0U))return false;
+  value=static_cast<std::uint16_t>(parsed);return true;
+ };
+ if(!parseClock(fields[4],candidate.halfmoveClock_,true)||
+    !parseClock(fields[5],candidate.fullmoveNumber_,false))return std::nullopt;
+ return candidate;
+}
+
+std::string Position::toFen() const {
+ std::ostringstream out;
+ for(int rank=7;rank>=0;--rank) {
+  int empty=0;
+  for(int file=0;file<8;++file) {
+   const char piece=pieceAt(makeSquare(file,rank));
+   if(piece=='.') { ++empty; continue; }
+   if(empty>0) { out<<empty; empty=0; }
+   out<<piece;
+  }
+  if(empty>0)out<<empty;
+  if(rank>0)out<<'/';
+ }
+ out<<(sideToMove_==Color::White?" w ":" b ");
+ if(castlingRights_==0)out<<'-';
+ else {
+  if(castlingRights_&WhiteKingSide)out<<'K';
+  if(castlingRights_&WhiteQueenSide)out<<'Q';
+  if(castlingRights_&BlackKingSide)out<<'k';
+  if(castlingRights_&BlackQueenSide)out<<'q';
+ }
+ out<<' ';
+ if(enPassantSquare_<64) {
+  out<<static_cast<char>('a'+fileOf(enPassantSquare_))
+     <<static_cast<char>('1'+rankOf(enPassantSquare_));
+ } else out<<'-';
+ out<<' '<<halfmoveClock_<<' '<<fullmoveNumber_;
+ return out.str();
+}
+
 Position Position::startingPosition() noexcept {
  Position p; constexpr PieceType back[]={PieceType::Rook,PieceType::Knight,PieceType::Bishop,PieceType::Queen,PieceType::King,PieceType::Bishop,PieceType::Knight,PieceType::Rook};
  for(int f=0;f<8;++f) { p.put(Color::White,back[f],static_cast<Square>(f)); p.put(Color::White,PieceType::Pawn,static_cast<Square>(8+f)); p.put(Color::Black,PieceType::Pawn,static_cast<Square>(48+f)); p.put(Color::Black,back[f],static_cast<Square>(56+f)); } return p;

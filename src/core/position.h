@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include <optional>
 
 namespace mychess {
 
@@ -36,6 +38,8 @@ private:
 class Position {
 public:
     [[nodiscard]] static Position startingPosition() noexcept;
+    [[nodiscard]] static std::optional<Position> fromFen(std::string_view fen);
+    [[nodiscard]] std::string toFen() const;
     [[nodiscard]] Bitboard pieces(Color color, PieceType type) const noexcept;
     [[nodiscard]] Bitboard occupancy(Color color) const noexcept;
     [[nodiscard]] Bitboard occupied() const noexcept;
