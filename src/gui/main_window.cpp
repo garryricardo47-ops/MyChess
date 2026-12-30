@@ -19,6 +19,9 @@
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QPointer>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QPainterPath>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QTableWidget>
@@ -37,6 +40,83 @@ namespace mychess::gui {
 using imperion::GameReview;
 using imperion::MoveClassification;
 using imperion::MoveReview;
+
+
+namespace {
+
+class EvaluationGraphWidget final : public QWidget {
+public:
+    explicit EvaluationGraphWidget(QWidget* parent = nullptr) : QWidget(parent) {
+        setMinimumHeight(112);
+        setMaximumHeight(132);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    }
+
+    void setWhiteScores(std::vector<double> scores) {
+        scores_ = std::move(scores);
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent* event) override {
+        Q_UNUSED(event);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.fillRect(rect(), QColor("#252a33"));
+
+        const QRectF plot = QRectF(rect()).adjusted(42.0, 22.0, -14.0, -19.0);
+        painter.setPen(QColor("#8f99a8"));
+        painter.drawText(QRectF(8.0, 4.0, width() - 16.0, 16.0),
+                         Qt::AlignLeft | Qt::AlignVCenter,
+                         QStringLiteral("POSITION EVALUATION  ·  WHITE PERSPECTIVE"));
+        if (plot.width() <= 0.0 || plot.height() <= 0.0) return;
+
+        constexpr double Limit = 800.0;
+        const auto yFor = [&plot](double score) {
+            const double bounded = std::clamp(score, -Limit, Limit);
+            return plot.center().y() - (bounded / Limit) * (plot.height() / 2.0);
+        };
+
+        painter.setPen(QPen(QColor("#46505e"), 1.0, Qt::DashLine));
+        for (const double level : {-800.0, -400.0, 0.0, 400.0, 800.0}) {
+            const qreal y = yFor(level);
+            painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
+        }
+        painter.setPen(QColor("#aab3c0"));
+        painter.drawText(QRectF(2.0, plot.top() - 7.0, 35.0, 14.0),
+                         Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("+8"));
+        painter.drawText(QRectF(2.0, plot.center().y() - 7.0, 35.0, 14.0),
+                         Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("0"));
+        painter.drawText(QRectF(2.0, plot.bottom() - 7.0, 35.0, 14.0),
+                         Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("−8"));
+
+        if (scores_.empty()) {
+            painter.setPen(QColor("#9da5b2"));
+            painter.drawText(plot, Qt::AlignCenter, QStringLiteral("No evaluation data"));
+            return;
+        }
+
+        QPainterPath path;
+        for (std::size_t i = 0; i < scores_.size(); ++i) {
+            const qreal x = scores_.size() == 1
+                ? plot.center().x()
+                : plot.left() + static_cast<qreal>(i) * plot.width() /
+                    static_cast<qreal>(scores_.size() - 1);
+            const QPointF point(x, yFor(scores_[i]));
+            if (i == 0) path.moveTo(point);
+            else path.lineTo(point);
+        }
+        painter.setPen(QPen(QColor("#91c86b"), 2.2, Qt::SolidLine,
+                            Qt::RoundCap, Qt::RoundJoin));
+        painter.drawPath(path);
+    }
+
+private:
+    std::vector<double> scores_{0.0};
+};
+
+} // namespace
+
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle(QStringLiteral("MyChess — IMPERION"));
@@ -239,6 +319,7 @@ void MainWindow::startGameReview() {
         "color: #e8e2d5; background: #2a302b; border: 1px solid #465343;"
         " border-radius: 8px; padding: 10px;"));
 
+    auto* evaluationGraph = new EvaluationGraphWidget(&dialog);
     auto* table = new QTableWidget(&dialog);
     table->setColumnCount(8);
     table->setHorizontalHeaderLabels({
@@ -271,6 +352,7 @@ void MainWindow::startGameReview() {
     layout->addWidget(progressText);
     layout->addWidget(progress);
     layout->addWidget(summary);
+    layout->addWidget(evaluationGraph);
     layout->addWidget(table, 1);
     layout->addWidget(disclaimer);
     layout->addWidget(buttons);
@@ -279,6 +361,7 @@ void MainWindow::startGameReview() {
     QPointer<QLabel> progressTextPointer(progressText);
     QPointer<QProgressBar> progressPointer(progress);
     QPointer<QLabel> summaryPointer(summary);
+    QPointer<EvaluationGraphWidget> evaluationGraphPointer(evaluationGraph);
     QPointer<QTableWidget> tablePointer(table);
     QPointer<QLabel> disclaimerPointer(disclaimer);
 
@@ -311,7 +394,7 @@ void MainWindow::startGameReview() {
 
             QMetaObject::invokeMethod(this,
                 [this, report, dialogPointer, progressTextPointer, progressPointer,
-                 summaryPointer, tablePointer, disclaimerPointer] {
+                 summaryPointer, evaluationGraphPointer, tablePointer, disclaimerPointer] {
                     reviewRunning_ = false;
                     if (reviewButton_) reviewButton_->setEnabled(true);
                     if (!dialogPointer) return;
@@ -361,6 +444,18 @@ void MainWindow::startGameReview() {
                                 .arg(report.blackPrecision, 0, 'f', 1)
                                 .arg(static_cast<qulonglong>(report.totalNodes))
                                 .arg(countText));
+                    }
+
+                    if (evaluationGraphPointer) {
+                        std::vector<double> whiteScores;
+                        whiteScores.reserve(report.moves.size() + 1);
+                        whiteScores.push_back(0.0);
+                        for (const MoveReview& reviewedMove : report.moves) {
+                            const double score = static_cast<double>(reviewedMove.playedScoreCp);
+                            whiteScores.push_back(reviewedMove.side == mychess::Color::White
+                                ? score : -score);
+                        }
+                        evaluationGraphPointer->setWhiteScores(std::move(whiteScores));
                     }
 
                     if (tablePointer) {

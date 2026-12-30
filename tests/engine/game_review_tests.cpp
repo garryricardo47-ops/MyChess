@@ -69,7 +69,7 @@ int main() {
     imperion::GameReview review;
     std::size_t progressCalls = 0;
     const auto report = review.analyze(
-        positions, moves, 1,
+        positions, moves, 2,
         std::filesystem::path(IMPERION_TEST_OPENINGS_DIR),
         [&progressCalls](std::size_t completed, std::size_t total) {
             if (completed <= total) ++progressCalls;
@@ -103,7 +103,7 @@ int main() {
     auto inconsistentPositions = positions;
     inconsistentPositions.back() = mychess::Position::startingPosition();
     const auto inconsistent = review.analyze(
-        inconsistentPositions, moves, 1,
+        inconsistentPositions, moves, 2,
         std::filesystem::path(IMPERION_TEST_OPENINGS_DIR));
     ok &= expect(!inconsistent.complete && !inconsistent.error.empty(),
                  "review rejects a history whose moves do not reach its supplied positions");
@@ -114,7 +114,7 @@ int main() {
 
     const std::vector<mychess::Position> emptyHistory{mychess::Position::startingPosition()};
     const auto empty = review.analyze(
-        emptyHistory, {}, 1, std::filesystem::path(IMPERION_TEST_OPENINGS_DIR));
+        emptyHistory, {}, 2, std::filesystem::path(IMPERION_TEST_OPENINGS_DIR));
     ok &= expect(empty.complete && empty.moves.empty(),
                  "a game with no moves returns a valid empty review");
 

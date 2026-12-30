@@ -349,8 +349,8 @@ GameReviewReport GameReview::analyze(
     const std::filesystem::path& openingsDirectory,
     ProgressCallback progress) const {
     GameReviewReport report;
-    if (depth < 1 || depth > 12) {
-        report.error = "Analysis depth must be between 1 and 12.";
+    if (depth < 2 || depth > 12) {
+        report.error = "Analysis depth must be between 2 and 12.";
         return report;
     }
     if (positions.size() != moves.size() + 1 || positions.empty()) {
@@ -401,7 +401,9 @@ GameReviewReport GameReview::analyze(
         }
 
         Search playedSearch;
-        const SearchResult reply = playedSearch.findBestMove(after, depth);
+        // The root search includes the played move; after making it, search one
+        // fewer ply so both evaluations reach the same total horizon.
+        const SearchResult reply = playedSearch.findBestMove(after, depth - 1);
         const int playedScore = scoreAfterMoveForMover(after, reply);
         const double bestPoints = expectedPointsFromCentipawns(best.scoreCp);
         const double playedPoints = expectedPointsFromCentipawns(playedScore);
@@ -417,7 +419,7 @@ GameReviewReport GameReview::analyze(
             before, after, moves[index], reply);
 
         // Special labels are applied before the ordinary expected-points bands.
-        if (bestPoints >= 0.72 && playedPoints <= 0.52 && loss >= 0.15) {
+        if (beforePoints >= 0.72 && playedPoints <= 0.52 && loss >= 0.15) {
             classification = MoveClassification::Miss;
         } else if (nearBest && sacrifice && playedPoints >= 0.35 && bestPoints < 0.88) {
             classification = MoveClassification::Brilliant;
