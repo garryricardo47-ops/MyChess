@@ -22,6 +22,11 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QMouseEvent>
+#include <QDir>
+#include <QLineF>
+#include <QTimer>
+#include <memory>
 #include <QMetaObject>
 #include <QPointer>
 #include <QPainter>
@@ -385,6 +390,405 @@ private:
     std::vector<double> scores_{0.0};
 };
 
+class ReviewBoardWidget final : public QWidget {
+public:
+    explicit ReviewBoardWidget(QWidget* parent = nullptr) : QWidget(parent) {
+        setMinimumSize(380, 380);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        const QString assetDirectory = QDir(QCoreApplication::applicationDirPath())
+            .filePath(QStringLiteral("assets/pieces/neo"));
+        const QList<QPair<char, QString>> files = {
+            {'K', QStringLiteral("wk.png")}, {'Q', QStringLiteral("wq.png")},
+            {'R', QStringLiteral("wr.png")}, {'B', QStringLiteral("wb.png")},
+            {'N', QStringLiteral("wn.png")}, {'P', QStringLiteral("wp.png")},
+            {'k', QStringLiteral("bk.png")}, {'q', QStringLiteral("bq.png")},
+            {'r', QStringLiteral("br.png")}, {'b', QStringLiteral("bb.png")},
+            {'n', QStringLiteral("bn.png")}, {'p', QStringLiteral("bp.png")}
+        };
+        for (const auto& [piece, filename] : files) {
+            QPixmap pixmap(QDir(assetDirectory).filePath(filename));
+            if (!pixmap.isNull()) pieces_.insert(piece, pixmap);
+        }
+        animationTimer_.setInterval(16);
+        QObject::connect(&animationTimer_, &QTimer::timeout, this, [this] {
+            animationProgress_ += 16.0 / AnimationDurationMs;
+            if (animationProgress_ >= 1.0) {
+                animationProgress_ = 1.0;
+                animationTimer_.stop();
+                position_ = animationAfter_;
+                animating_ = false;
+                selectedSquare_ = 64;
+                selectedMoves_ = MoveList{};
+            }
+            update();
+        });
+        setMouseTracking(true);
+        setToolTip(QStringLiteral(
+            "Click or drag pieces to explore a temporary variation. "
+            "Return to played move restores the reviewed position."));
+    }
+
+    QSize sizeHint() const override { return QSize(470, 470); }
+
+    void showStartingPosition(const Position& position) {
+        animationTimer_.stop();
+        hasReviewMove_ = false;
+        showingBestMove_ = false;
+        animating_ = false;
+        position_ = position;
+        frameBefore_ = position;
+        frameAfter_ = position;
+        selectedSquare_ = 64;
+        selectedMoves_ = MoveList{};
+        hasLastMove_ = false;
+        update();
+    }
+
+    void showReviewedMove(const Position& before, const Position& after,
+                          const MoveReview& move, bool animate = true) {
+        frameBefore_ = before;
+        frameAfter_ = after;
+        reviewMove_ = move;
+        hasReviewMove_ = true;
+        showPlayedMove(animate);
+    }
+
+    void showPlayedMove(bool animate = true) {
+        if (!hasReviewMove_) return;
+        showingBestMove_ = false;
+        transition(frameBefore_, frameAfter_, reviewMove_.played, animate);
+    }
+
+    void showBestMove() {
+        if (!hasReviewMove_) return;
+        Position bestPosition = frameBefore_;
+        bool legalBestMove = false;
+        for (const Move legal : frameBefore_.legalMoves()) {
+            if (legal == reviewMove_.bestMove) {
+                legalBestMove = true;
+                break;
+            }
+        }
+        if (!legalBestMove || !bestPosition.makeMove(reviewMove_.bestMove)) return;
+        showingBestMove_ = true;
+        transition(frameBefore_, bestPosition, reviewMove_.bestMove, true);
+    }
+
+    [[nodiscard]] bool isShowingBestMove() const noexcept { return showingBestMove_; }
+    void setVariationCallback(std::function<void(const QString&)> callback) {
+        variationCallback_ = std::move(callback);
+    }
+
+protected:
+    void paintEvent(QPaintEvent* event) override {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        painter.fillRect(rect(), QColor("#171c23"));
+        const QRectF board = boardRect();
+        if (board.width() <= 0.0) return;
+        const qreal cell = board.width() / 8.0;
+        const QColor light("#eeeed2");
+        const QColor dark("#769656");
+
+        for (int displayRank = 0; displayRank < 8; ++displayRank) {
+            for (int file = 0; file < 8; ++file) {
+                const int rank = 7 - displayRank;
+                const Square square = makeSquare(file, rank);
+                const QRectF cellRect(board.left() + file * cell,
+                                      board.top() + displayRank * cell, cell, cell);
+                painter.fillRect(cellRect, ((file + rank) % 2 == 0) ? dark : light);
+                if (hasLastMove_ && (square == lastMove_.from || square == lastMove_.to))
+                    painter.fillRect(cellRect, QColor(246, 205, 91, 105));
+                if (square == selectedSquare_) {
+                    painter.fillRect(cellRect, QColor(84, 164, 224, 145));
+                    painter.setPen(QPen(QColor("#d9edff"), 2.0));
+                    painter.setBrush(Qt::NoBrush);
+                    painter.drawRect(cellRect.adjusted(1.0, 1.0, -1.0, -1.0));
+                }
+            }
+        }
+
+        for (int squareIndex = 0; squareIndex < 64; ++squareIndex) {
+            const Square square = static_cast<Square>(squareIndex);
+            const char piece = position_.pieceAt(square);
+            if (piece == '.') continue;
+            if (animating_ && (square == animationMove_.from ||
+                               (isCastleAnimation() && square == castleRookFrom()))) continue;
+            if (dragging_ && square == dragSquare_) continue;
+            drawPiece(painter, squareRect(square), piece);
+        }
+
+        for (const Move move : selectedMoves_) {
+            const QRectF target = squareRect(move.to);
+            if (position_.pieceAt(move.to) == '.') {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(QColor(24, 35, 45, 115));
+                painter.drawEllipse(target.center(), cell * 0.13, cell * 0.13);
+            } else {
+                painter.setBrush(Qt::NoBrush);
+                painter.setPen(QPen(QColor(24, 35, 45, 145),
+                                    std::max<qreal>(3.0, cell * 0.065)));
+                painter.drawEllipse(target.adjusted(cell * 0.08, cell * 0.08,
+                                                     -cell * 0.08, -cell * 0.08));
+            }
+        }
+
+        if (animating_) {
+            const qreal t = animationProgress_ * animationProgress_ *
+                            (3.0 - 2.0 * animationProgress_);
+            const char movingPiece = animationBefore_.pieceAt(animationMove_.from);
+            const QPointF from = squareRect(animationMove_.from).center();
+            const QPointF to = squareRect(animationMove_.to).center();
+            const QPointF current = from + (to - from) * t;
+            const qreal side = cell * 0.91;
+            drawPiece(painter, QRectF(current.x() - side / 2.0,
+                                      current.y() - side / 2.0, side, side), movingPiece);
+            if (isCastleAnimation()) {
+                const char rook = animationBefore_.pieceAt(castleRookFrom());
+                const QPointF rookFrom = squareRect(castleRookFrom()).center();
+                const QPointF rookTo = squareRect(castleRookTo()).center();
+                const QPointF rookCurrent = rookFrom + (rookTo - rookFrom) * t;
+                drawPiece(painter, QRectF(rookCurrent.x() - side / 2.0,
+                                          rookCurrent.y() - side / 2.0, side, side), rook);
+            }
+        }
+
+        if (dragging_ && dragSquare_ < 64) {
+            const qreal side = cell * 0.91;
+            drawPiece(painter, QRectF(dragPosition_.x() - side / 2.0,
+                                      dragPosition_.y() - side / 2.0, side, side),
+                      position_.pieceAt(dragSquare_));
+        }
+        if (hasLastMove_ && !animating_)
+            drawMoveArrow(painter, lastMove_.from, lastMove_.to,
+                          showingBestMove_ ? QColor("#20a7c9") : QColor("#e5b84c"));
+
+        QFont coordinateFont = painter.font();
+        coordinateFont.setBold(true);
+        coordinateFont.setPointSize(8);
+        painter.setFont(coordinateFont);
+        for (int file = 0; file < 8; ++file) {
+            painter.setPen(file % 2 == 0 ? light : dark);
+            painter.drawText(QRectF(board.left() + file * cell, board.bottom() + 4,
+                                    cell, 15), Qt::AlignHCenter | Qt::AlignTop,
+                             QString(QChar(static_cast<char>('a' + file))));
+        }
+        for (int displayRank = 0; displayRank < 8; ++displayRank) {
+            painter.setPen(displayRank % 2 == 0 ? dark : light);
+            painter.drawText(QRectF(board.left() - 21, board.top() + displayRank * cell,
+                                    16, cell), Qt::AlignRight | Qt::AlignVCenter,
+                             QString::number(8 - displayRank));
+        }
+    }
+
+    void mousePressEvent(QMouseEvent* event) override {
+        if (event->button() != Qt::LeftButton || animating_) {
+            QWidget::mousePressEvent(event);
+            return;
+        }
+        const Square clicked = squareAt(event->position());
+        if (clicked >= 64) {
+            selectedSquare_ = 64;
+            selectedMoves_ = MoveList{};
+            update();
+            return;
+        }
+        if (selectedSquare_ < 64) {
+            for (const Move candidate : position_.legalMoves()) {
+                if (candidate.from != selectedSquare_ || candidate.to != clicked) continue;
+                if (candidate.isPromotion && candidate.promotion != PieceType::Queen) continue;
+                if (position_.makeMove(candidate)) {
+                    registerVariationMove(candidate);
+                    return;
+                }
+            }
+        }
+        const char piece = position_.pieceAt(clicked);
+        const bool whiteToMove = position_.sideToMove() == Color::White;
+        const bool ownPiece = piece != '.' && ((piece >= 'A' && piece <= 'Z') == whiteToMove);
+        if (ownPiece) {
+            selectedSquare_ = clicked;
+            selectedMoves_ = MoveList{};
+            for (const Move move : position_.legalMoves())
+                if (move.from == clicked) selectedMoves_.push(move);
+        } else {
+            selectedSquare_ = 64;
+            selectedMoves_ = MoveList{};
+        }
+        update();
+    }
+
+    void mouseMoveEvent(QMouseEvent* event) override {
+        if (selectedSquare_ < 64 && (event->buttons() & Qt::LeftButton)) {
+            dragging_ = true;
+            dragSquare_ = selectedSquare_;
+            dragPosition_ = event->position();
+            update();
+        }
+        QWidget::mouseMoveEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override {
+        if (event->button() == Qt::LeftButton && dragging_) {
+            const Square destination = squareAt(event->position());
+            dragging_ = false;
+            if (destination < 64 && selectedSquare_ < 64) {
+                for (const Move candidate : position_.legalMoves()) {
+                    if (candidate.from != selectedSquare_ || candidate.to != destination) continue;
+                    if (candidate.isPromotion && candidate.promotion != PieceType::Queen) continue;
+                    if (position_.makeMove(candidate)) {
+                        registerVariationMove(candidate);
+                        break;
+                    }
+                }
+            }
+            dragSquare_ = 64;
+            update();
+            event->accept();
+            return;
+        }
+        QWidget::mouseReleaseEvent(event);
+    }
+
+private:
+    static constexpr qreal BoardMargin = 27.0;
+    static constexpr qreal AnimationDurationMs = 230.0;
+    QHash<char, QPixmap> pieces_;
+    QTimer animationTimer_;
+    Position position_{Position::startingPosition()};
+    Position frameBefore_{Position::startingPosition()};
+    Position frameAfter_{Position::startingPosition()};
+    Position animationBefore_{Position::startingPosition()};
+    Position animationAfter_{Position::startingPosition()};
+    MoveReview reviewMove_{};
+    Move animationMove_{};
+    Move lastMove_{};
+    bool hasReviewMove_{false};
+    bool hasLastMove_{false};
+    bool showingBestMove_{false};
+    bool animating_{false};
+    bool dragging_{false};
+    Square selectedSquare_{64};
+    Square dragSquare_{64};
+    QPointF dragPosition_{};
+    MoveList selectedMoves_{};
+    qreal animationProgress_{1.0};
+    std::function<void(const QString&)> variationCallback_;
+
+    [[nodiscard]] QRectF boardRect() const noexcept {
+        const qreal size = std::max<qreal>(
+            0.0, std::min(width() - 2.0 * BoardMargin, height() - 2.0 * BoardMargin));
+        return QRectF((width() - size) / 2.0, (height() - size) / 2.0, size, size);
+    }
+    [[nodiscard]] QRectF squareRect(Square square) const noexcept {
+        const QRectF board = boardRect();
+        const qreal cell = board.width() / 8.0;
+        return QRectF(board.left() + fileOf(square) * cell,
+                      board.top() + (7 - rankOf(square)) * cell, cell, cell);
+    }
+    [[nodiscard]] Square squareAt(const QPointF& point) const noexcept {
+        const QRectF board = boardRect();
+        if (!board.contains(point) || board.width() <= 0.0) return 64;
+        const qreal cell = board.width() / 8.0;
+        const int file = static_cast<int>((point.x() - board.left()) / cell);
+        const int displayRank = static_cast<int>((point.y() - board.top()) / cell);
+        if (file < 0 || file >= 8 || displayRank < 0 || displayRank >= 8) return 64;
+        return makeSquare(file, 7 - displayRank);
+    }
+    [[nodiscard]] bool isCastleAnimation() const noexcept {
+        const char piece = animationBefore_.pieceAt(animationMove_.from);
+        return (piece == 'K' || piece == 'k') &&
+            std::abs(static_cast<int>(fileOf(animationMove_.to)) -
+                     static_cast<int>(fileOf(animationMove_.from))) == 2;
+    }
+    [[nodiscard]] Square castleRookFrom() const noexcept {
+        return makeSquare(fileOf(animationMove_.to) > fileOf(animationMove_.from) ? 7 : 0,
+                          rankOf(animationMove_.from));
+    }
+    [[nodiscard]] Square castleRookTo() const noexcept {
+        return makeSquare(fileOf(animationMove_.to) > fileOf(animationMove_.from) ? 5 : 3,
+                          rankOf(animationMove_.from));
+    }
+    void transition(const Position& before, const Position& after,
+                    const Move& move, bool animate) {
+        animationTimer_.stop();
+        animationBefore_ = before;
+        animationAfter_ = after;
+        animationMove_ = move;
+        position_ = before;
+        lastMove_ = move;
+        hasLastMove_ = true;
+        selectedSquare_ = 64;
+        selectedMoves_ = MoveList{};
+        dragging_ = false;
+        dragSquare_ = 64;
+        animationProgress_ = 0.0;
+        animating_ = animate;
+        if (animate) animationTimer_.start();
+        else {
+            animationProgress_ = 1.0;
+            position_ = after;
+        }
+        update();
+    }
+    void registerVariationMove(const Move& move) {
+        lastMove_ = move;
+        hasLastMove_ = true;
+        selectedSquare_ = 64;
+        selectedMoves_ = MoveList{};
+        update();
+        if (variationCallback_) variationCallback_(QStringLiteral(
+            "Practice variation — these moves are temporary and do not change the recorded game."));
+    }
+    void drawPiece(QPainter& painter, const QRectF& square, char piece) const {
+        const auto image = pieces_.constFind(piece);
+        if (image != pieces_.cend() && !image->isNull()) {
+            const QRectF target = square.adjusted(square.width() * 0.025,
+                                                  square.height() * 0.025,
+                                                  -square.width() * 0.025,
+                                                  -square.height() * 0.025);
+            painter.drawPixmap(target, *image, image->rect());
+            return;
+        }
+        static const QHash<char, QString> glyphs = {
+            {'K', QStringLiteral("♔")}, {'Q', QStringLiteral("♕")},
+            {'R', QStringLiteral("♖")}, {'B', QStringLiteral("♗")},
+            {'N', QStringLiteral("♘")}, {'P', QStringLiteral("♙")},
+            {'k', QStringLiteral("♚")}, {'q', QStringLiteral("♛")},
+            {'r', QStringLiteral("♜")}, {'b', QStringLiteral("♝")},
+            {'n', QStringLiteral("♞")}, {'p', QStringLiteral("♟")}
+        };
+        QFont font(QStringLiteral("Segoe UI Symbol"));
+        font.setPixelSize(static_cast<int>(square.width() * 0.79));
+        painter.setFont(font);
+        painter.setPen(piece >= 'A' && piece <= 'Z' ? QColor("#fffdf3") : QColor("#20232a"));
+        painter.drawText(square, Qt::AlignCenter, glyphs.value(piece));
+    }
+    void drawMoveArrow(QPainter& painter, Square from, Square to, const QColor& color) const {
+        const QPointF start = squareRect(from).center();
+        const QPointF finish = squareRect(to).center();
+        QLineF line(start, finish);
+        if (line.length() < 1.0) return;
+        const QPointF unit = (finish - start) / line.length();
+        const QPointF normal(-unit.y(), unit.x());
+        const QPointF tip = finish - unit * 8.0;
+        QColor translucent = color;
+        translucent.setAlpha(185);
+        QPolygonF head;
+        head << tip << tip - unit * 14.0 + normal * 8.0
+             << tip - unit * 14.0 - normal * 8.0;
+        painter.save();
+        painter.setPen(QPen(translucent, std::max<qreal>(4.0, boardRect().width() * 0.009),
+                            Qt::SolidLine, Qt::RoundCap));
+        painter.drawLine(start, tip - unit * 5.0);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(translucent);
+        painter.drawPolygon(head);
+        painter.restore();
+    }
+};
+
 QString reviewMoveNotation(const MoveReview& move, const Position& before) {
     const char rawPiece = before.pieceAt(move.played.from);
     const char piece = rawPiece >= 'a' && rawPiece <= 'z'
@@ -663,8 +1067,8 @@ void MainWindow::startGameReview() {
     QDialog dialog(this);
     dialog.setWindowTitle(QStringLiteral("IMPERION — Game Review"));
     dialog.setWindowFlag(Qt::WindowContextHelpButtonHint, false);
-    dialog.resize(1240, 850);
-    dialog.setMinimumSize(1000, 700);
+    dialog.resize(1540, 1040);
+    dialog.setMinimumSize(1180, 820);
     dialog.setStyleSheet(QStringLiteral(
         "QDialog { background: #171c23; color: #e7edf4; }"
         "QLabel { color: #dce4ed; }"
@@ -755,6 +1159,77 @@ void MainWindow::startGameReview() {
         return std::pair<QFrame*, QLabel*>{card, value};
     };
 
+    auto* workspace = new QWidget(&dialog);
+    auto* workspaceLayout = new QHBoxLayout(workspace);
+    workspaceLayout->setContentsMargins(0, 0, 0, 0);
+    workspaceLayout->setSpacing(14);
+    auto* replayPanel = new QFrame(workspace);
+    replayPanel->setObjectName(QStringLiteral("replayPanel"));
+    replayPanel->setMinimumWidth(410);
+    replayPanel->setMaximumWidth(520);
+    replayPanel->setStyleSheet(QStringLiteral(
+        "QFrame#replayPanel { background: #202832; border: 1px solid #344150; border-radius: 12px; }"));
+    auto* replayLayout = new QVBoxLayout(replayPanel);
+    replayLayout->setContentsMargins(14, 12, 14, 12);
+    replayLayout->setSpacing(8);
+    auto* replayCaption = new QLabel(QStringLiteral("POSITION REPLAY"), replayPanel);
+    replayCaption->setStyleSheet(QStringLiteral(
+        "color: #91b86e; font-size: 10px; font-weight: 800; letter-spacing: 1.3px;"));
+    replayLayout->addWidget(replayCaption);
+    auto* replayBoard = new ReviewBoardWidget(replayPanel);
+    replayBoard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    replayLayout->addWidget(replayBoard, 1);
+    auto* replayMoveLabel = new QLabel(QStringLiteral("Starting position"), replayPanel);
+    replayMoveLabel->setWordWrap(true);
+    replayMoveLabel->setStyleSheet(QStringLiteral(
+        "color: #f1f5f9; font-size: 16px; font-weight: 750;"));
+    replayLayout->addWidget(replayMoveLabel);
+    auto* replayRatingLabel = new QLabel(QStringLiteral("Select a move to inspect it"), replayPanel);
+    replayRatingLabel->setWordWrap(true);
+    replayRatingLabel->setStyleSheet(QStringLiteral(
+        "color: #a9b6c4; font-size: 11px; font-weight: 650;"));
+    replayLayout->addWidget(replayRatingLabel);
+    auto* replayExplanation = new QLabel(
+        QStringLiteral("Step through the game to see each move animated on the board. "
+                       "Select a piece to try a temporary variation."), replayPanel);
+    replayExplanation->setWordWrap(true);
+    replayExplanation->setMinimumHeight(46);
+    replayExplanation->setStyleSheet(QStringLiteral("color: #aab7c5; font-size: 10px;"));
+    replayLayout->addWidget(replayExplanation);
+    auto* replayNavigation = new QHBoxLayout();
+    auto* previousMoveButton = new QPushButton(QStringLiteral("◀ Previous"), replayPanel);
+    auto* autoPlayButton = new QPushButton(QStringLiteral("▶ Play"), replayPanel);
+    auto* nextMoveButton = new QPushButton(QStringLiteral("Next ▶"), replayPanel);
+    previousMoveButton->setEnabled(false);
+    nextMoveButton->setEnabled(false);
+    autoPlayButton->setEnabled(false);
+    replayNavigation->addWidget(previousMoveButton);
+    replayNavigation->addWidget(autoPlayButton, 1);
+    replayNavigation->addWidget(nextMoveButton);
+    replayLayout->addLayout(replayNavigation);
+    auto* replayActions = new QHBoxLayout();
+    auto* bestMoveButton = new QPushButton(QStringLiteral("Show best move"), replayPanel);
+    auto* restoreMoveButton = new QPushButton(QStringLiteral("Return to played move"), replayPanel);
+    bestMoveButton->setEnabled(false);
+    restoreMoveButton->setEnabled(false);
+    replayActions->addWidget(bestMoveButton);
+    replayActions->addWidget(restoreMoveButton);
+    replayLayout->addLayout(replayActions);
+    auto* variationHint = new QLabel(
+        QStringLiteral("Board is interactive: click or drag a piece to explore a line."), replayPanel);
+    variationHint->setWordWrap(true);
+    variationHint->setStyleSheet(QStringLiteral("color: #8193a5; font-size: 9px;"));
+    replayLayout->addWidget(variationHint);
+    replayBoard->setVariationCallback([variationHint](const QString& message) {
+        if (variationHint) variationHint->setText(message);
+    });
+    auto* analysisPanel = new QWidget(workspace);
+    auto* analysisLayout = new QVBoxLayout(analysisPanel);
+    analysisLayout->setContentsMargins(0, 0, 0, 0);
+    analysisLayout->setSpacing(9);
+    workspaceLayout->addWidget(replayPanel, 0);
+    workspaceLayout->addWidget(analysisPanel, 1);
+
     auto* metricsPanel = new QWidget(&dialog);
     auto* metricsLayout = new QHBoxLayout(metricsPanel);
     metricsLayout->setContentsMargins(0, 0, 0, 0);
@@ -775,10 +1250,10 @@ void MainWindow::startGameReview() {
     metricsLayout->addWidget(whiteCard, 1);
     metricsLayout->addWidget(blackCard, 1);
     metricsLayout->addWidget(nodesCard, 1);
-    layout->addWidget(metricsPanel);
+    analysisLayout->addWidget(metricsPanel);
 
     auto* graph = new EvaluationGraphWidget(&dialog);
-    layout->addWidget(graph);
+    analysisLayout->addWidget(graph);
 
     auto* movesHeader = new QHBoxLayout();
     auto* movesTitle = new QLabel(QStringLiteral("MOVE-BY-MOVE REVIEW"), &dialog);
@@ -789,7 +1264,7 @@ void MainWindow::startGameReview() {
     movesHeader->addWidget(movesTitle);
     movesHeader->addStretch(1);
     movesHeader->addWidget(moveCount);
-    layout->addLayout(movesHeader);
+    analysisLayout->addLayout(movesHeader);
 
     auto* table = new QTableWidget(&dialog);
     table->setColumnCount(8);
@@ -830,7 +1305,9 @@ void MainWindow::startGameReview() {
         "QScrollBar:vertical { background: #1c232c; width: 10px; margin: 2px; }"
         "QScrollBar::handle:vertical { background: #455464; border-radius: 4px; min-height: 24px; }"
         "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"));
-    layout->addWidget(table, 1);
+    analysisLayout->addWidget(table, 1);
+
+    layout->addWidget(workspace, 1);
 
     auto* counts = new QLabel(QStringLiteral("MOVE QUALITY  ·  Waiting for analysis"), &dialog);
     counts->setWordWrap(true);
@@ -862,6 +1339,20 @@ void MainWindow::startGameReview() {
     QPointer<QLabel> countsPointer(counts);
     QPointer<QLabel> disclaimerPointer(disclaimer);
 
+    QPointer<ReviewBoardWidget> replayBoardPointer(replayBoard);
+    QPointer<QLabel> replayMoveLabelPointer(replayMoveLabel);
+    QPointer<QLabel> replayRatingLabelPointer(replayRatingLabel);
+    QPointer<QLabel> replayExplanationPointer(replayExplanation);
+    QPointer<QLabel> variationHintPointer(variationHint);
+    QPointer<QPushButton> previousMoveButtonPointer(previousMoveButton);
+    QPointer<QPushButton> autoPlayButtonPointer(autoPlayButton);
+    QPointer<QPushButton> nextMoveButtonPointer(nextMoveButton);
+    QPointer<QPushButton> bestMoveButtonPointer(bestMoveButton);
+    QPointer<QPushButton> restoreMoveButtonPointer(restoreMoveButton);
+    auto* replayTimer = new QTimer(&dialog);
+    replayTimer->setInterval(850);
+    QPointer<QTimer> replayTimerPointer(replayTimer);
+
     reviewRunning_ = true;
     reviewButton_->setEnabled(false);
 
@@ -870,7 +1361,11 @@ void MainWindow::startGameReview() {
          progressTextPointer, progressPointer, dialogPointer,
          openingValuePointer, pliesValuePointer, whiteValuePointer,
          blackValuePointer, nodesValuePointer, graphPointer,
-         tablePointer, countsPointer, disclaimerPointer] {
+         tablePointer, countsPointer, disclaimerPointer,
+         replayBoardPointer, replayMoveLabelPointer, replayRatingLabelPointer,
+         replayExplanationPointer, variationHintPointer,
+         previousMoveButtonPointer, autoPlayButtonPointer, nextMoveButtonPointer,
+         bestMoveButtonPointer, restoreMoveButtonPointer, replayTimerPointer] {
             GameReview analyzer;
             UciChessEngine analysisEngine(selectedEnginePath, engineKind);
             const GameReviewReport report = analyzer.analyze(
@@ -900,7 +1395,11 @@ void MainWindow::startGameReview() {
                 [this, report, positions, dialogPointer, progressTextPointer, progressPointer,
                  openingValuePointer, pliesValuePointer, whiteValuePointer,
                  blackValuePointer, nodesValuePointer, graphPointer,
-                 tablePointer, countsPointer, disclaimerPointer] {
+                 tablePointer, countsPointer, disclaimerPointer,
+                 replayBoardPointer, replayMoveLabelPointer, replayRatingLabelPointer,
+                 replayExplanationPointer, variationHintPointer,
+                 previousMoveButtonPointer, autoPlayButtonPointer, nextMoveButtonPointer,
+                 bestMoveButtonPointer, restoreMoveButtonPointer, replayTimerPointer] {
                     reviewRunning_ = false;
                     if (reviewButton_) reviewButton_->setEnabled(true);
                     if (!dialogPointer) return;
@@ -1048,6 +1547,172 @@ void MainWindow::startGameReview() {
                             }
                         }
                         tablePointer->resizeRowsToContents();
+                    }
+
+                    if (replayBoardPointer && !report.moves.empty()) {
+                        const auto selectedPly = std::make_shared<int>(-1);
+                        const auto selectPly = std::make_shared<std::function<void(int, bool)>>();
+                        *selectPly = [report, positions, selectedPly,
+                                      replayBoardPointer, replayMoveLabelPointer,
+                                      replayRatingLabelPointer, replayExplanationPointer,
+                                      previousMoveButtonPointer, nextMoveButtonPointer,
+                                      bestMoveButtonPointer, restoreMoveButtonPointer,
+                                      tablePointer](int requestedPly, bool animate) {
+                            if (!replayBoardPointer || report.moves.empty()) return;
+                            const int lastPly = static_cast<int>(report.moves.size()) - 1;
+                            const int ply = std::clamp(requestedPly, -1, lastPly);
+                            *selectedPly = ply;
+                            if (ply < 0) {
+                                replayBoardPointer->showStartingPosition(positions.front());
+                                if (replayMoveLabelPointer)
+                                    replayMoveLabelPointer->setText(QStringLiteral("Starting position"));
+                                if (replayRatingLabelPointer)
+                                    replayRatingLabelPointer->setText(QStringLiteral("Before move 1"));
+                                if (replayExplanationPointer)
+                                    replayExplanationPointer->setText(QStringLiteral(
+                                        "This is the original starting position. Press Next or Play to begin the replay."));
+                                if (tablePointer) tablePointer->clearSelection();
+                                if (bestMoveButtonPointer) bestMoveButtonPointer->setEnabled(false);
+                                if (restoreMoveButtonPointer) restoreMoveButtonPointer->setEnabled(false);
+                            } else {
+                                const MoveReview& item = report.moves[static_cast<std::size_t>(ply)];
+                                replayBoardPointer->showReviewedMove(
+                                    positions[static_cast<std::size_t>(ply)],
+                                    positions[static_cast<std::size_t>(ply) + 1], item, animate);
+                                const QString number = QStringLiteral("%1%2")
+                                    .arg(static_cast<qulonglong>((item.ply + 1) / 2))
+                                    .arg(item.side == mychess::Color::White
+                                        ? QStringLiteral(".") : QStringLiteral("..."));
+                                if (replayMoveLabelPointer)
+                                    replayMoveLabelPointer->setText(QStringLiteral("%1  %2")
+                                        .arg(number, reviewMoveNotation(
+                                            item, positions[static_cast<std::size_t>(ply)])));
+                                if (replayRatingLabelPointer) {
+                                    const QColor accent = classificationColor(item.classification);
+                                    replayRatingLabelPointer->setText(QStringLiteral("%1  ·  Best: %2")
+                                        .arg(QString::fromLatin1(GameReview::classificationName(item.classification)),
+                                             QString::fromStdString(item.bestSan)));
+                                    replayRatingLabelPointer->setStyleSheet(
+                                        QStringLiteral("color: %1; font-size: 11px; font-weight: 700;")
+                                            .arg(accent.name()));
+                                }
+                                if (replayExplanationPointer)
+                                    replayExplanationPointer->setText(QString::fromStdString(item.explanation));
+                                if (tablePointer) tablePointer->selectRow(ply);
+                                if (bestMoveButtonPointer) bestMoveButtonPointer->setEnabled(true);
+                                if (restoreMoveButtonPointer) restoreMoveButtonPointer->setEnabled(true);
+                            }
+                            if (previousMoveButtonPointer)
+                                previousMoveButtonPointer->setEnabled(ply >= 0);
+                            if (nextMoveButtonPointer)
+                                nextMoveButtonPointer->setEnabled(ply < lastPly);
+                            if (bestMoveButtonPointer)
+                                bestMoveButtonPointer->setText(QStringLiteral("Show best move"));
+                            if (restoreMoveButtonPointer)
+                                restoreMoveButtonPointer->setText(QStringLiteral("Return to played move"));
+                        };
+
+                        if (tablePointer) {
+                            QObject::connect(tablePointer, &QTableWidget::cellClicked, dialogPointer,
+                                [selectPly](int row, int) { (*selectPly)(row, true); });
+                        }
+                        if (previousMoveButtonPointer) {
+                            QObject::connect(previousMoveButtonPointer, &QPushButton::clicked, dialogPointer,
+                                [selectPly, selectedPly, replayTimerPointer, autoPlayButtonPointer] {
+                                    if (replayTimerPointer) replayTimerPointer->stop();
+                                    if (autoPlayButtonPointer) autoPlayButtonPointer->setText(QStringLiteral("▶ Play"));
+                                    (*selectPly)(*selectedPly - 1, true);
+                                });
+                        }
+                        if (nextMoveButtonPointer) {
+                            QObject::connect(nextMoveButtonPointer, &QPushButton::clicked, dialogPointer,
+                                [selectPly, selectedPly, replayTimerPointer, autoPlayButtonPointer] {
+                                    if (replayTimerPointer) replayTimerPointer->stop();
+                                    if (autoPlayButtonPointer) autoPlayButtonPointer->setText(QStringLiteral("▶ Play"));
+                                    (*selectPly)(*selectedPly + 1, true);
+                                });
+                        }
+                        if (autoPlayButtonPointer && replayTimerPointer) {
+                            QObject::connect(autoPlayButtonPointer, &QPushButton::clicked, dialogPointer,
+                                [autoPlayButtonPointer, replayTimerPointer, selectPly, selectedPly, report] {
+                                    if (!replayTimerPointer || !autoPlayButtonPointer) return;
+                                    if (replayTimerPointer->isActive()) {
+                                        replayTimerPointer->stop();
+                                        autoPlayButtonPointer->setText(QStringLiteral("▶ Play"));
+                                        return;
+                                    }
+                                    if (*selectedPly >= static_cast<int>(report.moves.size()) - 1)
+                                        (*selectPly)(-1, false);
+                                    replayTimerPointer->start();
+                                    autoPlayButtonPointer->setText(QStringLiteral("Ⅱ Pause"));
+                                });
+                            QObject::connect(replayTimerPointer, &QTimer::timeout, dialogPointer,
+                                [autoPlayButtonPointer, replayTimerPointer, selectPly, selectedPly, report] {
+                                    if (!replayTimerPointer || !autoPlayButtonPointer) return;
+                                    const int next = *selectedPly + 1;
+                                    if (next >= static_cast<int>(report.moves.size())) {
+                                        replayTimerPointer->stop();
+                                        autoPlayButtonPointer->setText(QStringLiteral("▶ Play"));
+                                        return;
+                                    }
+                                    (*selectPly)(next, true);
+                                    if (next >= static_cast<int>(report.moves.size()) - 1) {
+                                        replayTimerPointer->stop();
+                                        autoPlayButtonPointer->setText(QStringLiteral("▶ Play"));
+                                    }
+                                });
+                        }
+                        if (bestMoveButtonPointer && replayBoardPointer) {
+                            QObject::connect(bestMoveButtonPointer, &QPushButton::clicked, dialogPointer,
+                                [bestMoveButtonPointer, restoreMoveButtonPointer, replayBoardPointer,
+                                 replayRatingLabelPointer, replayExplanationPointer, report, selectedPly] {
+                                    if (!replayBoardPointer || *selectedPly < 0) return;
+                                    const MoveReview& item = report.moves[static_cast<std::size_t>(*selectedPly)];
+                                    if (replayBoardPointer->isShowingBestMove()) {
+                                        replayBoardPointer->showPlayedMove();
+                                        if (bestMoveButtonPointer)
+                                            bestMoveButtonPointer->setText(QStringLiteral("Show best move"));
+                                        if (replayRatingLabelPointer)
+                                            replayRatingLabelPointer->setText(QStringLiteral("%1  ·  Best: %2")
+                                                .arg(QString::fromLatin1(GameReview::classificationName(item.classification)),
+                                                     QString::fromStdString(item.bestSan)));
+                                        if (replayExplanationPointer)
+                                            replayExplanationPointer->setText(QString::fromStdString(item.explanation));
+                                    } else {
+                                        replayBoardPointer->showBestMove();
+                                        if (bestMoveButtonPointer)
+                                            bestMoveButtonPointer->setText(QStringLiteral("Show played move"));
+                                        if (replayRatingLabelPointer)
+                                            replayRatingLabelPointer->setText(QStringLiteral("ENGINE'S BEST ALTERNATIVE  ·  %1")
+                                                .arg(QString::fromStdString(item.bestSan)));
+                                        if (replayExplanationPointer)
+                                            replayExplanationPointer->setText(QStringLiteral(
+                                                "This is the engine's suggested move from the position before your move. "
+                                                "It is a separate analysis line, not part of your recorded game."));
+                                    }
+                                    if (restoreMoveButtonPointer)
+                                        restoreMoveButtonPointer->setEnabled(true);
+                                });
+                        }
+                        if (restoreMoveButtonPointer && replayBoardPointer) {
+                            QObject::connect(restoreMoveButtonPointer, &QPushButton::clicked, dialogPointer,
+                                [replayBoardPointer, bestMoveButtonPointer, replayRatingLabelPointer,
+                                 replayExplanationPointer, report, selectedPly] {
+                                    if (!replayBoardPointer || *selectedPly < 0) return;
+                                    replayBoardPointer->showPlayedMove();
+                                    if (bestMoveButtonPointer)
+                                        bestMoveButtonPointer->setText(QStringLiteral("Show best move"));
+                                    const MoveReview& item = report.moves[static_cast<std::size_t>(*selectedPly)];
+                                    if (replayRatingLabelPointer)
+                                        replayRatingLabelPointer->setText(QStringLiteral("%1  ·  Best: %2")
+                                            .arg(QString::fromLatin1(GameReview::classificationName(item.classification)),
+                                                 QString::fromStdString(item.bestSan)));
+                                    if (replayExplanationPointer)
+                                        replayExplanationPointer->setText(QString::fromStdString(item.explanation));
+                                });
+                        }
+                        (*selectPly)(0, true);
+                        if (autoPlayButtonPointer) autoPlayButtonPointer->setEnabled(true);
                     }
 
                     QString note = QStringLiteral(
